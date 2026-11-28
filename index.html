@@ -2270,9 +2270,9 @@ function publicPay(){const m=location.hash.match(/^#pay=(\d{1,9})$/);if(!m)retur
 const pageHost=el('bikiPayPageHost'),inputs=el('bikiPayInputs'),output=el('bikiPayOutput'),home=inputs.parentNode;
 function movePay(to){to.append(inputs,output);}
 const originalOpen=window.bikiPayOpen;
-window.bikiPayOpen=function(...args){movePay(home);originalOpen(...args);if(!args.length&&el('upiPayment').classList.contains('active')){d.close();movePay(pageHost);}};
+window.bikiPayOpen=function(...args){movePay(home);originalOpen(...args);};
 const oldShowPay=window.show;window.show=function(page){oldShowPay(page);if(page==='upiPayment'&&el('upiPayment').classList.contains('active'))window.bikiPayOpen();};
-el('bikiPayMenu').onclick=()=>window.show('upiPayment');
+el('bikiPayMenu').onclick=e=>{e.preventDefault();e.stopPropagation();window.bikiPayOpen();};
 window.addEventListener('hashchange',()=>{if(/^#pay=/.test(location.hash))movePay(home);},true);
 window.addEventListener('hashchange',publicPay);publicPay();
 })();
