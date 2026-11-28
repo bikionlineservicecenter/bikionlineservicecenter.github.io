@@ -824,7 +824,7 @@ const $=id=>document.getElementById(id), money=n=>'₹'+Number(n||0).toLocaleStr
 let data=JSON.parse(localStorage.getItem('biki_accounting_v1')||'{"transactions":[],"products":[],"customers":[],"dues":[],"sales":[],"services":["PAN Card","Aadhaar","Voter Card","Ration Card","Train Ticket","Flight Ticket","Bus Ticket","Form Fill-up","Banking / CSP"]}');
 data.sales=data.sales||[]; function save(){localStorage.setItem('biki_accounting_v1',JSON.stringify(data));render()}
 function show(page){if(bikiIsStaff()&&!['dashboard','sales','customers','dues'].includes(page)){alert('Only Admin can open this page.');return;}document.querySelectorAll('.page').forEach(x=>x.classList.toggle('active',x.id===page));document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.page===page));if(page==='sales'&&$('historyReset'))$('historyReset').click();if(page==='dues'&&$('dueFilterReset'))$('dueFilterReset').click();$('topTitle').textContent=({dashboard:'Dashboard',sales:'Sales / বিক্রি',transactions:'Income & Expense',products:'Products',customers:'Customers',dues:'Due Management',services:'Services',reports:'Reports',settings:'Settings'})[page];}
-document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>show(b.dataset.page));
+document.querySelectorAll('.nav button[data-page]').forEach(b=>b.onclick=()=>show(b.dataset.page));
 function del(arr,id){
  if(bikiIsStaff()){alert('Delete requires Admin access.');return;}
  const record=(data[arr]||[]).find(x=>x.id===id);
@@ -2267,6 +2267,7 @@ function image(){const qr=el('bikiPayQR').querySelector('canvas');if(!qr)throw E
 el('bikiPayDownload').onclick=()=>{try{const a=document.createElement('a');a.href=image();a.download='BIKI-payment-QR.png';a.click();}catch(e){alert(e.message);}};
 el('bikiPayPrint').onclick=()=>{try{const src=image(),w=window.open('','_blank');if(!w)return alert('Allow print popup');const img=w.document.createElement('img');img.onload=()=>w.print();w.document.body.append(img);img.src=src;}catch(e){alert(e.message);}};
 function publicPay(){const m=location.hash.match(/^#pay=(\d{1,9})$/);if(!m)return;const n=Number(m[1]);if(!Number.isSafeInteger(n)||n<1||n>100000000)return;publicMode=true;el('bikiPayInputs').hidden=true;el('bikiPayAdminActions').hidden=true;generate(n,'Payment');openDialog();}
+el('bikiPayMenu').onclick=function(e){e.preventDefault();e.stopPropagation();window.bikiPayOpen();};
 window.addEventListener('hashchange',publicPay);publicPay();
 })();
 </script></body></html>
