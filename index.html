@@ -1189,7 +1189,7 @@ function bikiSaleVoiceInit(){
  const toggle=document.createElement('button');toggle.type='button';toggle.id='bikiSaleVoiceToggle';toggle.className='outline';
  toggle.textContent='🔊 Sale Voice';toggle.onclick=bikiSaleVoiceToggle;
  const status=document.createElement('small');status.id='bikiSaleVoiceStatus';status.style.cssText='font-size:11px;color:#315f84';status.textContent='';
- wrap.append(toggle,status);btn.insertAdjacentElement('afterend',wrap);
+ wrap.append(toggle,status);const qr=btn.parentElement.querySelector('button[onclick="bikiPaySale()"]');(qr||btn).insertAdjacentElement('afterend',wrap);
  bikiSaleVoiceRefresh();
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',bikiSaleVoiceInit);else bikiSaleVoiceInit();
