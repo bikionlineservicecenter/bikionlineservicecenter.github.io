@@ -658,7 +658,7 @@ body:has(#bikiPublicHome:not([hidden])) #bikiCloudGate,body:has(#bikiPublicHome:
 
 
 <section class="page" id="sales"><div class="head"><div><h1>Sales / Multi-item Billing</h1><p>একই Invoice-এ একাধিক Product ও Service যোগ করুন। Save করার আগে Print হবে না।</p></div></div>
-<div class="billing-layout"><div class="panel"><h3 id="saleFormTitle">Create Customer Bill</h3><p class="sub">Product বা Service যোগ করুন, তারপর Bill Save করুন।</p>
+<div class="billing-layout"><div class="panel"><h3 id="saleFormTitle">Create Customer Bill</h3><p class="sub">Product বা Service যোগ করুন, তারপর Bill Save করুন।</p><div class="field" style="background:#edf5ff;border:1px solid #d4e4ff;border-radius:12px;padding:12px;margin-bottom:14px"><label for="saleBillDate">Bill Date</label><input type="date" id="saleBillDate" required style="width:100%"><small id="saleBillDateHint">Today’s Bill</small></div>
 <div class="formgrid">
 <div class="field"><label>Customer Name</label><div id="bikiCustomerPicker" style="position:relative"><input id="saleCustomer" placeholder="Cash Customer / Search name or mobile" autocomplete="off" aria-autocomplete="list" aria-controls="bikiCustomerMatches" aria-expanded="false"><div id="bikiCustomerMatches" role="group" aria-label="Saved customers" hidden style="position:absolute;top:100%;left:0;right:0;min-width:220px;z-index:100;background:white;color:#172554;border:1px solid #bfdbfe;border-radius:10px;box-shadow:0 8px 24px #0002;max-height:260px;overflow:auto"></div></div></div>
 <div class="field"><label>Mobile Number</label><input id="salePhone" type="tel" inputmode="numeric" maxlength="10" pattern="[0-9]{10}" autocomplete="tel-national" placeholder="10-digit Mobile Number"></div>
@@ -1020,6 +1020,8 @@ function resetProduct(){$('productForm').reset();$('productId').value='';$('prod
 function saleItems(s){return Array.isArray(s.items)&&s.items.length?s.items:[{type:'product',productId:s.productId,name:s.productName||'Product',sku:s.sku||'',qty:Number(s.qty)||1,price:Number(s.price)||0}];}
 function localSaleDate(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 let billItems=[],editingSaleId=null;
+function bikiResetSaleDate(value){const e=$('saleBillDate');e.max=localSaleDate(new Date());e.value=value||e.max;}
+bikiResetSaleDate();
 function billSubTotal(){return billItems.reduce((sum,i)=>sum+i.qty*i.price,0)}
 function billDiscount(){return Math.max(0,Number($('saleDiscount').value)||0)}
 function billTotal(){return Math.max(0,billSubTotal()-billDiscount())}
@@ -1046,7 +1048,8 @@ function renderBill(){
  $('billPreviewShop').textContent=localStorage.getItem('biki_business_name')||'BIKI ONLINE SERVICE CENTER';
  $('billPreviewContact').textContent=[localStorage.getItem('biki_business_address'),localStorage.getItem('biki_business_mobile')].filter(Boolean).join(' · ');
  $('billPreviewCustomer').textContent='Customer: '+($('saleCustomer').value.trim()||'Cash Customer')+' | '+($('salePhone').value.trim()||'—');
- $('billPreviewDate').textContent='Date: '+new Date().toLocaleString('en-IN')+' | Payment: '+$('saleMode').value;
+ $('saleBillDateHint').textContent=$('saleBillDate').value===localSaleDate(new Date())?'Today’s Bill · আজকের বিল':'Old Date Bill · পুরোনো তারিখের বিল';
+ $('billPreviewDate').textContent='Date: '+$('saleBillDate').value+' | Payment: '+$('saleMode').value;
  $('billPreviewRows').innerHTML=billItems.map(i=>`<tr><td>${esc(i.name)}<small>${money(i.price)} each</small></td><td>${i.qty}</td><td class="right">${money(i.qty*i.price)}</td></tr>`).join('')||'<tr><td colspan="3" class="empty">Add items to see preview</td></tr>';
  updateUpiQrPreview();
  $('billPreviewSummary').innerHTML=`<p class="right">Subtotal: ${money(billSubTotal())}<br>Discount: ${money(billDiscount())}<br>Paid: ${money(bikiBillPaid())}<br>Due: ${money(bikiBillDue())}</p><div class="bill-total">Total: ${money(billTotal())}</div>`;bikiSyncBillPayment();
@@ -1069,10 +1072,10 @@ $('addBillItem').onclick=()=>{
  }
  billItems.push(item);$('saleQty').value=1;$('salePrice').value=0;$('billServiceName').value='';$('saleProduct').value='';renderBill();
 };
-function resetBill(){billItems=[];editingSaleId=null;$('saleFormTitle').textContent='Create Customer Bill';$('saveBillBtn').textContent='✓ Save Complete Bill';$('saleCustomer').value='';$('salePhone').value='';$('saleMode').value='Cash';$('saleDiscount').value='0';$('salePaid').value='';$('billItemType').value='product';$('billItemType').onchange();$('billStatus').textContent='Bill Save করার পরে Sales History থেকে Print করুন।';renderBill()}
+function resetBill(){billItems=[];editingSaleId=null;bikiResetSaleDate();$('saleFormTitle').textContent='Create Customer Bill';$('saveBillBtn').textContent='✓ Save Complete Bill';$('saleCustomer').value='';$('salePhone').value='';$('saleMode').value='Cash';$('saleDiscount').value='0';$('salePaid').value='';$('billItemType').value='product';$('billItemType').onchange();$('billStatus').textContent='Bill Save করার পরে Sales History থেকে Print করুন।';renderBill()}
 $('clearBillBtn').onclick=()=>{if(billItems.length&&!confirm('বর্তমান Bill-এর Item Clear করবেন?'))return;resetBill()};
 $('salePhone').addEventListener('input',()=>{const cleaned=$('salePhone').value.replace(/\D/g,'').slice(0,10);if($('salePhone').value!==cleaned)$('salePhone').value=cleaned;});
-['saleCustomer','salePhone','saleDiscount','salePaid'].forEach(k=>$(k).addEventListener('input',renderBill));$('saleMode').addEventListener('change',renderBill);
+$('saleBillDate').addEventListener('change',renderBill);['saleCustomer','salePhone','saleDiscount','salePaid'].forEach(k=>$(k).addEventListener('input',renderBill));$('saleMode').addEventListener('change',renderBill);
 
 /* Smart customer lookup: reads current customer records, never writes them. */
 (()=>{
@@ -1117,7 +1120,7 @@ function deleteSale(sid){if(bikiIsStaff()){alert("Only Admin can delete sales.")
 }
 function editSale(sid){if(bikiIsStaff()){alert("Only Admin can modify completed invoices.");return;}
  let s=data.sales.find(x=>x.id===sid);if(!s)return;
- editingSaleId=sid;billItems=saleItems(s).map(i=>({...i}));$('saleCustomer').value=s.customer||'';$('salePhone').value=s.phone||'';$('saleMode').value=s.mode||'Cash';$('saleDiscount').value=s.discount||0;$('salePaid').value=Number.isFinite(Number(s.paidAmount))&&s.paidAmount!==undefined?String(s.paidAmount):(s.mode==='Due'?'0':String(s.total||0));
+ editingSaleId=sid;bikiResetSaleDate(s.date);billItems=saleItems(s).map(i=>({...i}));$('saleCustomer').value=s.customer||'';$('salePhone').value=s.phone||'';$('saleMode').value=s.mode||'Cash';$('saleDiscount').value=s.discount||0;$('salePaid').value=Number.isFinite(Number(s.paidAmount))&&s.paidAmount!==undefined?String(s.paidAmount):(s.mode==='Due'?'0':String(s.total||0));
  $('saleFormTitle').textContent='Modify Invoice '+s.receiptNo;$('saveBillBtn').textContent='✓ Update Complete Bill';$('billStatus').textContent='Modify করে Update Bill চাপুন; Auto Print হবে না।';show('sales');renderBill();window.scrollTo({top:0,behavior:'smooth'});
 }
 // BIKI Sale Voice Announcement — runs locally in the browser, no customer details spoken.
@@ -1215,6 +1218,7 @@ document.getElementById('bikiBillWhatsAppLink').addEventListener('click',functio
  e.preventDefault();if(this.dataset.saleId)sendSalesHistoryWhatsApp(this.dataset.saleId);
 });
 $('saveBillBtn').onclick=()=>{
+ const selectedDate=$('saleBillDate').value,today=localSaleDate(new Date());$('saleBillDate').max=today;if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)||selectedDate>today||!$('saleBillDate').validity.valid){alert('সঠিক Bill Date নির্বাচন করুন');$('saleBillDate').focus();return;}
  if(!billItems.length){alert('প্রথমে Product বা Service যোগ করুন');return}
  const customerPhone=$('salePhone').value.trim();
  if(customerPhone && !/^[0-9]{10}$/.test(customerPhone)){alert('Customer Mobile Number ঠিক 10 সংখ্যার হতে হবে।');$('salePhone').focus();return}
@@ -1229,10 +1233,10 @@ $('saveBillBtn').onclick=()=>{
  // Stock and accounting are changed only after all validation passes.
  if(old){for(const i of saleItems(old)){if(i.type==='service')continue;let p=data.products.find(x=>x.id===i.productId);if(p)p.qty+=i.qty}}
  for(const [pid,qty] of counts)data.products.find(x=>x.id===pid).qty-=qty;
- let now=new Date(),date=localSaleDate(now),time=now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
+ let now=new Date(),date=selectedDate,time=old?.time||now.toLocaleTimeString('en-IN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:true});
  let total=billTotal(),customer=$('saleCustomer').value.trim()||'Cash Customer',mode=$('saleMode').value;
  let s=old||{id:id(),receiptNo:'BIKI-'+Date.now().toString().slice(-8)};
- Object.assign(s,{date,time,customer,phone:$('salePhone').value.trim(),mode,discount:billDiscount(),total,paidAmount:paid,dueAmount,items:billItems.map(i=>({...i})),productName:billItems.map(i=>i.name).join(', '),qty:billItems.reduce((n,i)=>n+i.qty,0),modifiedAt:old?now.toISOString():undefined});
+ Object.assign(s,{date,time,createdAt:old?old.createdAt:now.toISOString(),customer,phone:$('salePhone').value.trim(),mode,discount:billDiscount(),total,paidAmount:paid,dueAmount,items:billItems.map(i=>({...i})),productName:billItems.map(i=>i.name).join(', '),qty:billItems.reduce((n,i)=>n+i.qty,0),modifiedAt:old?now.toISOString():undefined});
  s.previousCustomerDue=bikiDuePhone(s.phone)?bikiDueSum(data.dues.filter(d=>bikiDuePhone(d.phone)===bikiDuePhone(s.phone)&&d.saleId!==s.id&&d.id!==s.dueId)):0;
  s.customerDueAtSale=bikiRoundMoney(s.previousCustomerDue+dueAmount);
  if(!old)data.sales.push(s);
@@ -1243,7 +1247,7 @@ $('saveBillBtn').onclick=()=>{
  if(dueAmount>0){if(!d){d={id:id()};data.dues.push(d)}
   const previousPayments=(data.proV2?.payments||[]).filter(p=>p.dueId===d.id).reduce((a,p)=>a+Number(p.amount||0),0);
   const outstanding=bikiRoundMoney(Math.max(0,dueAmount-previousPayments));
-  Object.assign(d,{name:customer,phone:s.phone||'',date:d.date||s.date||bikiLocalToday(),amount:outstanding,receiptNo:s.receiptNo,saleId:s.id,note:'Receipt '+s.receiptNo});s.dueId=d.id;
+  Object.assign(d,{name:customer,phone:s.phone||'',date:s.date||bikiLocalToday(),amount:outstanding,receiptNo:s.receiptNo,saleId:s.id,note:'Receipt '+s.receiptNo});s.dueId=d.id;
  }else if(s.dueId){const paidLater=(data.proV2?.payments||[]).some(p=>p.dueId===s.dueId);if(paidLater){alert('এই Receipt-এর Due Payment History আছে। Modify করার আগে Payment History যাচাই করুন।');return;}data.dues=data.dues.filter(x=>x.id!==s.dueId);s.dueId=null}
  
 {
@@ -1270,7 +1274,7 @@ $('saveBillBtn').onclick=()=>{
     }
   }
 }
-save();bikiSaleVoiceSpeak(total,!!old);window.bikiTelegramAlert?.enqueue({type:s.items?.every(i=>i.type==='service')?'service':'sale',customer:s.customer,service:s.productName,amount:s.total,paid_amount:Number(s.paidAmount??s.total),due_amount:Number(s.dueAmount??0),payment_mode:Number(s.dueAmount??0)>0?(Number(s.paidAmount??0)>0?s.mode+' + Due':'Due'):s.mode,reference:s.receiptNo},'invoice:'+s.id);resetBill();$('billStatus').textContent='Bill '+s.receiptNo+' Saved! Sales History থেকে Print করুন।';
+save();bikiSaleVoiceSpeak(total,!!old);window.bikiTelegramAlert?.enqueue({type:s.items?.every(i=>i.type==='service')?'service':'sale',customer:s.customer,service:s.productName,amount:s.total,paid_amount:Number(s.paidAmount??s.total),due_amount:Number(s.dueAmount??0),payment_mode:Number(s.dueAmount??0)>0?(Number(s.paidAmount??0)>0?s.mode+' + Due':'Due'):s.mode,reference:s.receiptNo,bill_date:s.date},'invoice:'+s.id);resetBill();$('billStatus').textContent='Bill '+s.receiptNo+' Saved! Sales History থেকে Print করুন।';
  /* Non-blocking confirmation: browser alert used to interrupt speech. */
  $('billStatus').textContent='✓ Receipt '+s.receiptNo+' Saved! Total '+money(total)+' · Paid '+money(paid)+' · Due '+money(dueAmount)+' — Sales History থেকে Print করুন।';
  const waStatus=document.getElementById('bikiBillWhatsAppLink');
