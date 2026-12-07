@@ -1076,7 +1076,7 @@ $('addBillItem').onclick=()=>{
 function resetBill(){billItems=[];editingSaleId=null;bikiResetSaleDate();$('saleFormTitle').textContent='Create Customer Bill';$('saveBillBtn').textContent='✓ Save Complete Bill';$('saleCustomer').value='';$('salePhone').value='';$('saleMode').value='Cash';$('saleDiscount').value='0';$('salePaid').value='';$('billItemType').value='product';$('billItemType').onchange();$('billStatus').textContent='Bill Save করার পরে Sales History থেকে Print করুন।';renderBill()}
 $('clearBillBtn').onclick=()=>{if(billItems.length&&!confirm('বর্তমান Bill-এর Item Clear করবেন?'))return;resetBill()};
 $('salePhone').addEventListener('input',()=>{const cleaned=$('salePhone').value.replace(/\D/g,'').slice(0,10);if($('salePhone').value!==cleaned)$('salePhone').value=cleaned;});
-$('saleBillDate').addEventListener('change',renderBill);['saleCustomer','salePhone','saleDiscount','salePaid'].forEach(k=>$(k).addEventListener('input',renderBill));$('saleMode').addEventListener('change',renderBill);
+$('saleBillDate').addEventListener('change',renderBill);['saleCustomer','salePhone','saleDiscount','salePaid'].forEach(k=>$(k).addEventListener('input',renderBill));$('saleMode').addEventListener('change',()=>{if($('saleMode').value==='Due')$('salePaid').value='0';else if($('salePaid').value==='0')$('salePaid').value='';renderBill()});
 
 /* Smart customer lookup: reads current customer records, never writes them. */
 (()=>{
@@ -1224,6 +1224,7 @@ $('saveBillBtn').onclick=()=>{
  const customerPhone=$('salePhone').value.trim();
  if(customerPhone && !/^[0-9]{10}$/.test(customerPhone)){alert('Customer Mobile Number ঠিক 10 সংখ্যার হতে হবে।');$('salePhone').focus();return}
  if(billDiscount()>billSubTotal()){alert('Discount Subtotal-এর বেশি হতে পারবে না');return}
+ if($('saleMode').value==='Due'&&billTotal()>0&&bikiBillPaid()>=billTotal()){alert('Due Payment Mode-এ পুরো টাকা Paid রাখা যাবে না। Paid Amount 0 অথবা আংশিক টাকা লিখুন।');$('salePaid').focus();return;}
  const paid=bikiBillPaid(),dueAmount=bikiBillDue();
  if(!Number.isFinite(paid)||paid<0||paid>billTotal()||!Number.isFinite(Number($('salePaid').value||0))){alert('Paid Amount ০ থেকে Total Bill-এর মধ্যে হতে হবে');$('salePaid').focus();return}
  if(dueAmount>0&&!$('saleCustomer').value.trim()){alert('Due রাখার জন্য Customer Name লিখুন');$('saleCustomer').focus();return}
