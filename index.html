@@ -1294,74 +1294,50 @@ save();bikiSaleVoiceSpeak(total,!!old);window.bikiTelegramAlert?.enqueue({type:s
 // Download an actual PDF file directly, without opening the browser print dialog.
 async function downloadReceiptPDF(sid){
  const s=data.sales.find(x=>x.id===sid);if(!s)return;
- const btn=window.event?.target;if(btn&&btn.tagName==='BUTTON'){btn.disabled=true;btn.textContent='Preparing PDF…'}
+ const btn=window.event?.target;if(btn?.tagName==='BUTTON'){btn.disabled=true;btn.textContent='Preparing PDF…'}
  try{
-  const name=localStorage.getItem('biki_business_name')||'BIKI ONLINE SERVICE CENTER';
-  const address=localStorage.getItem('biki_business_address')||'';
-  const phones=[localStorage.getItem('biki_business_mobile')||'',localStorage.getItem('biki_business_mobile2')||''].filter(Boolean).join(' / ');
-  const logo=localStorage.getItem('biki_business_logo')||'';
-  const qr=isUpiPayment(s.mode)?upiQrSource():'';
-  const loadImage=src=>new Promise(resolve=>{if(!src)return resolve(null);let im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src;});
-  const [logoImg,qrImg]=await Promise.all([loadImage(logo),loadImage(qr)]);
-  const width=850,pad=62;let canvas=document.createElement('canvas');canvas.width=width;canvas.height=15000;
-  let c=canvas.getContext('2d');c.fillStyle='#fff';c.fillRect(0,0,width,canvas.height);
-  let y=60;const left=pad,right=width-pad;
-  function line(text,x,sz=20,bold=false,color='#202b3c',align='left'){
-   c.font=(bold?'bold ':'')+sz+'px Arial, sans-serif';c.fillStyle=color;c.textAlign=align;
-   c.fillText(String(text??''),x,y);y+=sz+13;
-  }
-  function wrapped(value,x,maxWidth,sz=19,bold=false){
-   c.font=(bold?'bold ':'')+sz+'px Arial, sans-serif';let words=String(value??'').split(/\s+/),txt='';
-   for(const word of words){let t=txt?txt+' '+word:word;if(c.measureText(t).width>maxWidth&&txt){line(txt,x,sz,bold);txt=word}else txt=t;}if(txt)line(txt,x,sz,bold);
-  }
-  function rule(){y+=8;c.strokeStyle='#d8e1ed';c.beginPath();c.moveTo(left,y);c.lineTo(right,y);c.stroke();y+=25}
-  function imageCentered(img,maxW,maxH){if(!img)return;let scale=Math.min(maxW/img.width,maxH/img.height);let w=img.width*scale,h=img.height*scale;c.drawImage(img,(width-w)/2,y,w,h);y+=h+14}
-  imageCentered(logoImg,125,100);
-  c.textAlign='center';line(name,width/2,29,true,'#073b89','center');
-  if(address){c.font='18px Arial';let parts=String(address).match(/.{1,65}(?:\s|$)/g)||[address];for(let p of parts)line(p.trim(),width/2,18,false,'#526176','center')}
-  if(phones)line(phones,width/2,18,false,'#526176','center');
-  y+=8;line('SALES RECEIPT',width/2,22,true,'#1258be','center');rule();
-  line('Invoice: '+(s.receiptNo||''),left,20,true);
-  line('Date: '+(s.date||'')+'    Time: '+(s.time||'Not recorded'),left,19);
-  wrapped('Customer: '+(s.customer||'Cash Customer'),left,right-left,19);
-  if(s.phone)line('Mobile: '+s.phone,left,19);
-  rule();
-  c.fillStyle='#eef4ff';c.fillRect(left,y-23,right-left,40);
-  line('PRODUCT / SERVICE',left+8,18,true,'#123a79');
-  for(const item of saleItems(s)){
-   wrapped(item.name||'Item',left+8,right-left-18,20,true);
-   line('Qty: '+item.qty+'    Rate: Rs. '+Number(item.price||0).toFixed(2)+'    Amount: Rs. '+(Number(item.qty||0)*Number(item.price||0)).toFixed(2),left+8,18);
-   y+=9;
-  }
-  rule();
-  line('Subtotal: Rs. '+saleItems(s).reduce((n,i)=>n+Number(i.qty||0)*Number(i.price||0),0).toFixed(2),right,20,false,'#25334c','right');
-  line('Discount: Rs. '+Number(s.discount||0).toFixed(2),right,20,false,'#25334c','right');
-  y+=8;line('TOTAL: Rs. '+Number(s.total||0).toFixed(2),right,28,true,'#064aaf','right');
-  y+=10;line('Payment: '+(s.mode||''),left,20,true);
-  if(qrImg){y+=20;imageCentered(qrImg,245,260);line('Scan & Pay via UPI',width/2,20,true,'#123a79','center')}
-  rule();line(bikiInvoiceConfig().footer,width/2,19,false,'#526176','center');if(bikiInvoiceConfig().signature){y+=35;line('Authorized Signature',right,17,false,'#526176','right');}
-  y+=25;
-  // Convert each A4-shaped canvas page into a JPEG image embedded in a real multi-page PDF.
-  const pageH=1202,pageW=850,usedH=Math.ceil(y);let pages=[];
-  for(let top=0;top<usedH;top+=pageH){let pg=document.createElement('canvas');pg.width=pageW;pg.height=pageH;let g=pg.getContext('2d');g.fillStyle='white';g.fillRect(0,0,pageW,pageH);g.drawImage(canvas,0,top,pageW,Math.min(pageH,usedH-top),0,0,pageW,Math.min(pageH,usedH-top));let b64=pg.toDataURL('image/jpeg',.92).split(',')[1];let binary=atob(b64),bytes=new Uint8Array(binary.length);for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);pages.push(bytes)}
-  const encoder=new TextEncoder(),parts=[],offsets=[0];let pos=0;
-  function add(v){let bytes=typeof v==='string'?encoder.encode(v):v;parts.push(bytes);pos+=bytes.length}
-  function obj(id,body){offsets[id]=pos;add(id+' 0 obj\n');add(body);add('\nendobj\n')}
-  add('%PDF-1.4\n');let count=2+pages.length*3;
-  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
-  let kids=pages.map((_,i)=>(3+i*3)+' 0 R').join(' ');
-  obj(2,'<< /Type /Pages /Kids [ '+kids+' ] /Count '+pages.length+' >>');
-  pages.forEach((jpg,i)=>{
-   let pid=3+i*3,iid=pid+1,cid=pid+2;
-   obj(pid,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Im'+i+' '+iid+' 0 R >> >> /Contents '+cid+' 0 R >>');
-   offsets[iid]=pos;add(iid+' 0 obj\n<< /Type /XObject /Subtype /Image /Width 850 /Height 1202 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpg.length+' >>\nstream\n');add(jpg);add('\nendstream\nendobj\n');
-   let cmd='q\n595 0 0 842 0 0 cm\n/Im'+i+' Do\nQ\n';
-   obj(cid,'<< /Length '+encoder.encode(cmd).length+' >>\nstream\n'+cmd+'endstream');
-  });
-  let xref=pos;add('xref\n0 '+(count+1)+'\n0000000000 65535 f \n');for(let i=1;i<=count;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
-  add('trailer\n<< /Size '+(count+1)+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');
-  let pdf=new Blob(parts,{type:'application/pdf'}),url=URL.createObjectURL(pdf),a=document.createElement('a');a.href=url;a.download='BIKI_Receipt_'+String(s.receiptNo||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
- }catch(e){console.error(e);alert('PDF তৈরি করা যায়নি। Browser-এ আবার চেষ্টা করুন।')}finally{if(btn&&btn.tagName==='BUTTON'){btn.disabled=false;btn.textContent='⬇ Receipt PDF'}}
+ if(!window.jspdf?.jsPDF)await new Promise((resolve,reject)=>{const el=document.createElement('script');el.src='https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.2/jspdf.umd.min.js';el.onload=resolve;el.onerror=reject;document.head.appendChild(el)});
+ const doc=new window.jspdf.jsPDF({unit:'mm',format:'a4',compress:true});
+ const navy='#082b61',blue='#0757a6',green='#087b36',orange='#f79418',red='#b91c1c';
+ const shop=localStorage.getItem('biki_business_name')||'BIKI ONLINE SERVICE CENTER';
+ const address=localStorage.getItem('biki_business_address')||'Galimpur Bazar, Chanchal, Malda';
+ const phones=[localStorage.getItem('biki_business_mobile'),localStorage.getItem('biki_business_mobile2')].filter(Boolean).join(' / ');
+ const load=src=>new Promise(resolve=>{if(!src)return resolve(null);const im=new Image();im.onload=()=>resolve(im);im.onerror=()=>resolve(null);im.src=src});
+ const [logo,qr]=await Promise.all([load(localStorage.getItem('biki_business_logo')||'./favicon.png'),load(isUpiPayment(s.mode)?upiQrSource():'')]);
+ function box(x,y,w,h,c){doc.setFillColor(c);doc.rect(x,y,w,h,'F')}
+ function image(im,x,y,w,h){if(!im)return;try{const k=Math.min(w/im.width,h/im.height),cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;cv.getContext('2d').drawImage(im,0,0);doc.addImage(cv.toDataURL('image/png'),'PNG',x+(w-im.width*k)/2,y+(h-im.height*k)/2,im.width*k,im.height*k)}catch(e){console.warn(e)}}
+ function t(v,x,y,size=10,bold=false,color=navy,align='left',max=185){v=String(v??'');doc.setFont('helvetica',bold?'bold':'normal');doc.setFontSize(size);doc.setTextColor(color);
+ if(/[^\x20-\x7e]/.test(v)){const cv=document.createElement('canvas'),c=cv.getContext('2d');const px=size*4;c.font=(bold?'bold ':'')+px+'px Arial,sans-serif';cv.width=Math.ceil(c.measureText(v).width)+12;cv.height=Math.ceil(px*1.7);c.font=(bold?'bold ':'')+px+'px Arial,sans-serif';c.fillStyle=color;c.textBaseline='alphabetic';c.fillText(v,4,px*1.15);const h=cv.height/4*0.352778,w=Math.min(max,cv.width/4*0.352778);doc.addImage(cv.toDataURL('image/png'),'PNG',align==='right'?x-w:align==='center'?x-w/2:x,y-h*.68,w,h);return}
+ const width=doc.getTextWidth(v);if(width>max)doc.setFontSize(size*max/width);doc.text(v,x,y,{align});}
+ const fmt=n=>Number(n||0).toFixed(2);
+ const items=saleItems(s),subtotal=items.reduce((n,i)=>n+Number(i.qty||0)*Number(i.price||0),0);
+ const linked=(data.dues||[]).filter(d=>String(d.saleId)===String(s.id)||(s.dueId&&String(d.id)===String(s.dueId)));
+ const due=Math.max(0,linked.length?linked.reduce((n,d)=>n+Number(d.amount||0),0):Number(s.dueAmount||0));
+ const paid=Math.max(0,Number(s.total||0)-due);
+ const pages=Math.max(1,Math.ceil(items.length/15));
+ for(let p=0;p<pages;p++){if(p)doc.addPage();
+ box(0,0,210,30,navy);box(0,30,210,2,orange);box(0,32,210,1,green);image(logo,8,4,23,23);
+ t(shop,35,12,19,true,'#ffffff','left',165);t('Digital Services | Banking | CSC | Online Application',35,19,9,false,'#ffffff','left',165);t(address+(phones?' | '+phones:''),35,25,8,false,'#ffffff','left',165);
+ box(53,37,104,10,blue);t('PAYMENT RECEIPT',105,44,15,true,'#ffffff','center');
+ t('Receipt No: '+(s.receiptNo||''),10,54,10,true);t('Date: '+(s.date||'')+' '+(s.time||''),200,54,10,true,navy,'right',90);
+ t('Customer: '+(s.customer||'Cash Customer'),10,62,11,true,navy,'left',120);t('Mobile: '+(s.phone||'-'),200,62,10,false,navy,'right',65);
+ t('Payment Mode: '+(s.mode||'-'),10,70,10);t('Page '+(p+1)+' / '+pages,200,70,9,false,navy,'right');
+ const xs=[10,23,115,137,166,200],top=76,rowH=7.5;
+ box(10,top,190,9,navy);['Sl.','Description / Particulars','Qty','Rate (Rs.)','Amount (Rs.)'].forEach((v,i)=>t(v,(xs[i]+xs[i+1])/2,82,9,true,'#ffffff','center',xs[i+1]-xs[i]-2));
+ doc.setDrawColor('#9bb5d0');doc.setLineWidth(.18);
+ const chunk=items.slice(p*15,p*15+15),count=15;
+ for(let j=0;j<count;j++){let y=85+j*rowH;if(j%2)box(10,y,190,rowH,'#f4f8fc');const i=chunk[j];if(i){t(p*15+j+1,16.5,y+5,9,false,navy,'center');t(i.name||'Item',25,y+5,10,false,navy,'left',88);t(i.qty,126,y+5,10,false,navy,'center',20);t(fmt(i.price),164,y+5,10,false,navy,'right',25);t(fmt(Number(i.qty||0)*Number(i.price||0)),198,y+5,10,true,navy,'right',30)}doc.line(10,y+rowH,200,y+rowH)}
+ xs.forEach(x=>doc.line(x,85,x,85+count*rowH));
+ if(p===pages-1){const y=201;box(10,y,90,28,paid>0?'#e8f7eb':'#fff4df');t(paid>0?'PAYMENT RECEIVED':'PAYMENT PENDING',55,y+9,12,true,paid>0?green:'#9a5800','center',86);t('Rs. '+fmt(paid),55,y+20,19,true,paid>0?green:'#9a5800','center',86);
+ [['Subtotal',subtotal],['Discount',s.discount],['Total Bill',s.total],['Received Amount',paid],['Remaining Due',due]].forEach(([label,n],j)=>{let yy=y+j*7;box(105,yy,95,7,j===4?'#fde9e9':j===3?'#e8f7eb':'#f0f5fa');t(label,108,yy+5,10,true,j===4?red:j===3?green:navy);t('Rs. '+fmt(n),197,yy+5,10,true,j===4?red:j===3?green:navy,'right',39)});
+ if(qr){image(qr,12,239,24,24);t('Scan & Pay',24,267,8,false,navy,'center')}
+ t('Thank You!',105,249,18,true,blue,'center');t('Thank you for choosing our services.',105,256,9,false,navy,'center');if(bikiInvoiceConfig().signature){doc.line(157,268,198,268);t('Authorized Signature',177,273,8,false,navy,'center')}
+ t(bikiInvoiceConfig().footer||'Computer-generated receipt',105,279,8,false,navy,'center',185);
+ }else t('Continued on next page',105,215,11,true,navy,'center');
+ box(0,285,210,2,orange);box(0,287,210,10,navy);t('Powered by '+shop,105,293.5,10,true,'#ffffff','center',195);
+ }
+ doc.save('BIKI_Receipt_'+String(s.receiptNo||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf');
+ }catch(e){console.error(e);alert('PDF তৈরি করা যায়নি। Internet connection পরীক্ষা করে আবার চেষ্টা করুন।')}finally{if(btn?.tagName==='BUTTON'){btn.disabled=false;btn.textContent='⬇ Receipt PDF'}}
 }
 function printReceipt(sid, savePdf=false){
  let s=data.sales.find(x=>x.id===sid);if(!s)return;
