@@ -1292,7 +1292,7 @@ save();bikiSaleVoiceSpeak(total,!!old);window.bikiTelegramAlert?.enqueue({type:s
 
 };
 // Download an actual PDF file directly, without opening the browser print dialog.
-async function downloadReceiptPDF(sid){
+async function downloadReceiptPDF(sid, printWindow=null){
  const s=data.sales.find(x=>x.id===sid);if(!s)return;
  const btn=window.event?.target;if(btn?.tagName==='BUTTON'){btn.disabled=true;btn.textContent='Preparing PDF…'}
  try{
@@ -1302,7 +1302,7 @@ async function downloadReceiptPDF(sid){
  const color=v=>{const h=String(v).replace('#','');return [0,2,4].map(i=>n(parseInt(h.slice(i,i+2),16)/255)).join(' ')};
  const escPDF=v=>String(v).replace(/\\/g,'\\\\').replace(/\(/g,'\\(').replace(/\)/g,'\\)').replace(/[\r\n]/g,' ');
  const ctx=document.createElement('canvas').getContext('2d');
- const api={setFillColor(v){fill=color(v)},setDrawColor(v){stroke=color(v)},setTextColor(v){ink=color(v)},setLineWidth(v){lw=v*scale},setFont(f,w){bold=w==='bold'},setFontSize(v){size=v},getTextWidth(v){ctx.font=(bold?'bold ':'')+size+'px Arial';return ctx.measureText(String(v)).width/scale},rect(x,y,w,h){page.push(fill+' rg '+X(x)+' '+Y(y+h)+' '+X(w)+' '+X(h)+' re f')},line(x,y,a,b){page.push(stroke+' RG '+n(lw)+' w '+X(x)+' '+Y(y)+' m '+X(a)+' '+Y(b)+' l S')},text(v,x,y,o={}){const w=api.getTextWidth(v);if(o.align==='right')x-=w;if(o.align==='center')x-=w/2;page.push('BT /'+(bold?'F2':'F1')+' '+n(size)+' Tf '+ink+' rg '+X(x)+' '+Y(y)+' Td ('+escPDF(v)+') Tj ET')},addPage(){page=[];pages.push(page)},addImage(im,format,x,y,w,h){const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;const c=cv.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0);const raw=atob(cv.toDataURL('image/jpeg',.98).split(',')[1]);const bytes=Uint8Array.from(raw,ch=>ch.charCodeAt(0));imgs.push({bytes,w:cv.width,h:cv.height});page.push('q '+X(w)+' 0 0 '+X(h)+' '+X(x)+' '+Y(y+h)+' cm /I'+imgs.length+' Do Q')},save(filename){const parts=[],offsets=[0];let pos=0;function add(v){const b=typeof v==='string'?enc.encode(v):v;parts.push(b);pos+=b.length}function obj(id,v){offsets[id]=pos;add(id+' 0 obj\n');add(v);add('\nendobj\n')}add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(5+i*2)+' 0 R').join(' ')+'] >>');obj(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');obj(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');const base=5+pages.length*2;const resources=' /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << '+imgs.map((_,i)=>'/I'+(i+1)+' '+(base+i)+' 0 R').join(' ')+' >> >>';pages.forEach((p,i)=>{const id=5+i*2,cmd=p.join('\n')+'\n';obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89]'+resources+' /Contents '+(id+1)+' 0 R >>');obj(id+1,'<< /Length '+enc.encode(cmd).length+' >>\nstream\n'+cmd+'endstream')});imgs.forEach((im,i)=>{const id=base+i;offsets[id]=pos;add(id+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+im.w+' /Height '+im.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+im.bytes.length+' >>\nstream\n');add(im.bytes);add('\nendstream\nendobj\n')});const count=base+imgs.length,xref=pos;add('xref\n0 '+count+'\n0000000000 65535 f \n');for(let i=1;i<count;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size '+count+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');const url=URL.createObjectURL(new Blob(parts,{type:'application/pdf'})),a=document.createElement('a');a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}};
+ const api={setFillColor(v){fill=color(v)},setDrawColor(v){stroke=color(v)},setTextColor(v){ink=color(v)},setLineWidth(v){lw=v*scale},setFont(f,w){bold=w==='bold'},setFontSize(v){size=v},getTextWidth(v){ctx.font=(bold?'bold ':'')+size+'px Arial';return ctx.measureText(String(v)).width/scale},rect(x,y,w,h){page.push(fill+' rg '+X(x)+' '+Y(y+h)+' '+X(w)+' '+X(h)+' re f')},line(x,y,a,b){page.push(stroke+' RG '+n(lw)+' w '+X(x)+' '+Y(y)+' m '+X(a)+' '+Y(b)+' l S')},text(v,x,y,o={}){const w=api.getTextWidth(v);if(o.align==='right')x-=w;if(o.align==='center')x-=w/2;page.push('BT /'+(bold?'F2':'F1')+' '+n(size)+' Tf '+ink+' rg '+X(x)+' '+Y(y)+' Td ('+escPDF(v)+') Tj ET')},addPage(){page=[];pages.push(page)},addImage(im,format,x,y,w,h){const cv=document.createElement('canvas');cv.width=im.width;cv.height=im.height;const c=cv.getContext('2d');c.fillStyle='#ffffff';c.fillRect(0,0,cv.width,cv.height);c.drawImage(im,0,0);const raw=atob(cv.toDataURL('image/jpeg',.98).split(',')[1]);const bytes=Uint8Array.from(raw,ch=>ch.charCodeAt(0));imgs.push({bytes,w:cv.width,h:cv.height});page.push('q '+X(w)+' 0 0 '+X(h)+' '+X(x)+' '+Y(y+h)+' cm /I'+imgs.length+' Do Q')},save(filename){const parts=[],offsets=[0];let pos=0;function add(v){const b=typeof v==='string'?enc.encode(v):v;parts.push(b);pos+=b.length}function obj(id,v){offsets[id]=pos;add(id+' 0 obj\n');add(v);add('\nendobj\n')}add('%PDF-1.4\n');obj(1,'<< /Type /Catalog /Pages 2 0 R >>');obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(5+i*2)+' 0 R').join(' ')+'] >>');obj(3,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');obj(4,'<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');const base=5+pages.length*2;const resources=' /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << '+imgs.map((_,i)=>'/I'+(i+1)+' '+(base+i)+' 0 R').join(' ')+' >> >>';pages.forEach((p,i)=>{const id=5+i*2,cmd=p.join('\n')+'\n';obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595.276 841.89]'+resources+' /Contents '+(id+1)+' 0 R >>');obj(id+1,'<< /Length '+enc.encode(cmd).length+' >>\nstream\n'+cmd+'endstream')});imgs.forEach((im,i)=>{const id=base+i;offsets[id]=pos;add(id+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+im.w+' /Height '+im.h+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+im.bytes.length+' >>\nstream\n');add(im.bytes);add('\nendstream\nendobj\n')});const count=base+imgs.length,xref=pos;add('xref\n0 '+count+'\n0000000000 65535 f \n');for(let i=1;i<count;i++)add(String(offsets[i]).padStart(10,'0')+' 00000 n \n');add('trailer\n<< /Size '+count+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF');const url=URL.createObjectURL(new Blob(parts,{type:'application/pdf'})),a=document.createElement('a');if(printWindow){if(printWindow.closed){URL.revokeObjectURL(url);return;}printWindow.location.replace(url);setTimeout(()=>URL.revokeObjectURL(url),600000);}else{a.href=url;a.download=filename;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}}};
  return api;})();
  const navy='#082b61',blue='#0757a6',green='#087b36',orange='#f79418',red='#b91c1c';
  const shop=localStorage.getItem('biki_business_name')||'BIKI ONLINE SERVICE CENTER';
@@ -1343,41 +1343,13 @@ async function downloadReceiptPDF(sid){
  box(0,285,210,2,orange);box(0,287,210,10,navy);t('Powered by '+shop,105,293.5,10,true,'#ffffff','center',195);
  }
  doc.save('BIKI_Receipt_'+String(s.receiptNo||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf');
- }catch(e){console.error(e);alert('PDF তৈরি করা যায়নি: '+(e?.message||String(e)))}finally{if(btn?.tagName==='BUTTON'){btn.disabled=false;btn.textContent='⬇ Receipt PDF'}}
+ }catch(e){if(printWindow&&!printWindow.closed)printWindow.close();console.error(e);alert('PDF তৈরি করা যায়নি: '+(e?.message||String(e)))}finally{if(btn?.tagName==='BUTTON'){btn.disabled=false;btn.textContent=printWindow?'Print':'⬇ Receipt PDF'}}
 }
 function printReceipt(sid, savePdf=false){
- let s=data.sales.find(x=>x.id===sid);if(!s)return;
- const v2=bikiInvoiceConfig();
- let templateNo=v2.template||1;
- let shop=localStorage.getItem('biki_business_name')||'BIKI ONLINE SERVICE CENTER';
- let shopAddress=localStorage.getItem('biki_business_address')||'';
- let shopMobile=[localStorage.getItem('biki_business_mobile')||'',localStorage.getItem('biki_business_mobile2')||''].filter(Boolean).join(' / ');
- let shopLogo=localStorage.getItem('biki_business_logo')||'';
- let qrHtml=isUpiPayment(s.mode)?`<div class="center" style="margin:18px auto;break-inside:avoid;page-break-inside:avoid"><img src="${upiQrSource()}" style="max-width:160px;max-height:210px;object-fit:contain" alt="UPI QR Code"><br><b>Scan &amp; Pay via UPI</b></div>`:'';
- let rows=saleItems(s).map(i=>`<tr><td>${esc(i.name)}<br><small>${esc(i.type==='service'?'Service':i.sku||'')}</small></td><td>${i.qty}</td><td>${money(i.price)}</td><td>${money(i.qty*i.price)}</td></tr>`).join('');
- let subtotal=saleItems(s).reduce((n,i)=>n+i.qty*i.price,0);
- let w=window.open('','_blank','width=720,height=800');if(!w){alert('Receipt PDF / Print করতে Browser Popup Allow করুন।');return}
- w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${savePdf?'Save PDF - ':'Receipt '}${esc(s.receiptNo)}</title><style>
- body{font-family:Arial,sans-serif;color:#222;margin:0;padding:28px}
- body[data-template="2"] .receipt{border-top:10px solid #ff7800;border-radius:10px}
- body[data-template="3"] .receipt{border-left:9px solid #138640}
- body[data-template="4"] .receipt{border:5px double #bfa15a;background:#f7f9ff}
- body[data-template="5"] .receipt{border-top:12px solid #c91e32}
- body[data-template="6"] .receipt{border:3px solid #7721ba;border-radius:15px}
- body[data-template="7"] .receipt{border-left:8px solid #0795a8;border-radius:8px}
- body[data-template="8"] .receipt{border:1px solid #999;background:#fff}
- body[data-template="9"] .receipt{border:5px double #124da0}
- body[data-template="10"] .receipt{border-top:12px solid #0870c6;border-bottom:8px solid #0870c6}.receipt{max-width:${v2.size==='thermal'?'80mm':'650px'};margin:auto;border:1px solid #ddd;padding:${v2.size==='thermal'?'10px':'28px'};}h2{color:${v2.color}}.receipt .line{border-color:${v2.color}}@page{size:${v2.size==='thermal'?'80mm auto':'A4'};margin:8mm}.center{text-align:center}.muted{color:#666;font-size:12px}.line{border-top:1px dashed #999;margin:18px 0}table{width:100%;border-collapse:collapse;margin:18px 0}td,th{padding:10px 5px;border-bottom:1px solid #ddd;text-align:left}th:last-child,td:last-child{text-align:right}.total{font-size:20px;font-weight:bold;text-align:right}.foot{text-align:center;margin-top:25px;font-size:12px}@media print{body{padding:0}.receipt{border:0}}</style></head><body data-template="${templateNo}"><div class="receipt">
- <div class="center">${shopLogo?`<img src="${shopLogo}" style="max-width:85px;max-height:70px;object-fit:contain"><br>`:''}<h2>${esc(shop)}</h2><div class="muted">${esc(shopAddress)}<br>${esc(shopMobile)}</div><div class="muted">SALES RECEIPT</div></div><div class="line"></div>
- <p><b>Receipt No:</b> ${esc(s.receiptNo)}<br><b>Date:</b> ${esc(s.date)}<br><b>Selling Time:</b> ${esc(s.time||'Not recorded')}<br><b>Customer:</b> ${esc(s.customer)}<br><b>Mobile:</b> ${esc(s.phone||'—')}</p>
- <table><thead><tr><th>Product / Service</th><th>Qty</th><th>Rate</th><th>Amount</th></tr></thead><tbody>${rows}</tbody></table>
- <p style="text-align:right">Subtotal: ${money(subtotal)}<br>Discount: ${money(s.discount)}</p><div class="total">Total: ${money(s.total)}</div><p><b>Payment:</b> ${esc(s.mode)}</p>${s.customerDueAtSale!==undefined?`<p>Previous Due: ${money(s.previousCustomerDue)}<br>New Sale: ${money(s.total)}<br>Paid at Sale: ${money(s.paidAmount)}<br><b>Total Due at Sale: ${money(s.customerDueAtSale)}</b></p>`:''}${qrHtml}<div class="line"></div><div class="foot">${esc(v2.footer)}<br>${v2.signature?'<div style="margin-top:38px;text-align:right;border-top:1px solid #999;padding-top:6px">Authorized Signature</div>':''}${esc(shop)}</div></div>
-
-
-</body></html>`);
- w.document.close();
- w.addEventListener('load',()=>{w.focus();w.print();},{once:true});
- if(savePdf) alert('Receipt PDF Save করতে Print Window-তে Destination: Save as PDF নির্বাচন করুন, তারপর Save চাপুন।');
+ if(!data.sales.some(x=>x.id===sid))return;
+ const w=window.open('','_blank');if(!w)return alert('Print করতে Browser Popup Allow করুন।');
+ w.document.title='Preparing receipt';w.document.body.textContent='Preparing A4 receipt…';
+ downloadReceiptPDF(sid,w);
 }
 $('billServiceOptions').innerHTML=(data.services||[]).map(x=>`<option value="${esc(x)}"></option>`).join('');
 renderBill();
