@@ -3,7 +3,7 @@
 const el=id=>document.getElementById(id);
 const admin=()=>sessionStorage.getItem('biki_active_role')==='admin'&&sessionStorage.getItem('biki_logged_in')==='yes'&&el('bikiCloudGate')?.style.display==='none';
 const amount=s=>String(s.mode||'').toLowerCase()==='cash'?Math.max(0,Number(s.paidAmount??s.total)||0):0;
-const auto=s=>s.billingRole==='admin'&&amount(s)>0;
+const auto=s=>s.billingOperatorVerified===true&&s.billingRole==='admin'&&amount(s)>0;
 const valid=s=>s.staffReceipt?.received===true&&Number(s.staffReceipt.amount)===amount(s);
 const hex=a=>Array.from(new Uint8Array(a),x=>x.toString(16).padStart(2,'0')).join('');
 async function hash(p,salt){const k=await crypto.subtle.importKey('raw',new TextEncoder().encode(p),'PBKDF2',false,['deriveBits']);return hex(await crypto.subtle.deriveBits({name:'PBKDF2',salt:new TextEncoder().encode(salt),iterations:210000,hash:'SHA-256'},k,256))}
@@ -14,5 +14,16 @@ async function receive(id){if(!admin()||busy)return;const s=data.sales.find(x=>S
 const original=renderSalesHistory;renderSalesHistory=function(){original();try{const {sales,invalid}=historySales();if(invalid)return;const eligible=sales.filter(s=>amount(s)>0);const self=eligible.filter(auto).reduce((n,s)=>n+amount(s),0),got=eligible.filter(s=>!auto(s)&&valid(s)).reduce((n,s)=>n+amount(s),0),pending=eligible.filter(s=>!auto(s)&&!valid(s)).reduce((n,s)=>n+amount(s),0);if(!el('staffReceiptSummary'))return;el('staffReceiptSummary').textContent='Admin Self: '+money(self)+' • Staff Received: '+money(got)+' • Staff Pending: '+money(pending);Array.from(el('salesRows').rows).forEach((row,i)=>{const s=sales[i];if(!s)return;const cell=row.insertCell();if(!amount(s)){cell.textContent='N/A';return}if(auto(s)){cell.textContent='✓ Self (Admin) — Auto Received';cell.style.color='#078443';return;}const yes=valid(s);const btn=document.createElement('button');btn.type='button';btn.className='outline';btn.style.cssText='white-space:nowrap;color:'+(yes?'#078443':'#b45309');btn.textContent=yes?'✓ Received / Undo':'☐ Receive';btn.onclick=()=>receive(String(s.id));cell.append(btn);const info=document.createElement('small');info.style.display='block';info.textContent=yes?s.staffReceipt.staff+' • '+new Date(s.staffReceipt.at).toLocaleString('en-IN'):'Pending';cell.append(info)})}catch(e){console.error('Staff receipt display:',e)}};
 const edit=editSale;editSale=function(id){const s=data.sales.find(x=>x.id===id);if(s&&valid(s))return alert('Undo Staff Received before modifying this invoice.');return edit(id)};
 const del=deleteSale;deleteSale=function(id){const s=data.sales.find(x=>x.id===id);if(s&&valid(s))return alert('Undo Staff Received before deleting this invoice.');return del(id)};
+let operator=null, choosing=false, selectedSecurity=null;
+const logged=()=>sessionStorage.getItem('biki_logged_in')==='yes'&&el('bikiCloudGate')?.style.display==='none';
+window.bikiBillingOperator=()=>logged()&&operator&&(operator!=='admin'||(admin()&&selectedSecurity===data.staffPaymentSecurity))?operator:null;
+window.bikiClearBillingOperator=()=>{operator=null;selectedSecurity=null;};
+const switcher=document.createElement('button');switcher.type='button';switcher.className='outline';switcher.style.cssText='margin:8px 0;display:block';switcher.textContent='Select Billing Operator';el('saveBillBtn').before(switcher);
+function refreshOperator(){const role=window.bikiBillingOperator();switcher.textContent=(role==='admin'?'SELF (ADMIN)':role==='staff'?'KAUSAR ALI':'Select Billing Operator')+' • Switch Operator';}
+async function chooseOperator(){if(!logged()||choosing)return;choosing=true;try{const v=await dialog('Select Billing Operator',[['Who is billing?','staff']]);if(!v||!logged())return;if(v[0]==='SELF (ADMIN)'){const security=data.staffPaymentSecurity;if(!admin()||!security){alert('Admin login and existing Staff Payment PIN required.');return;}const p=await dialog('Verify Admin',[['Payment PIN','password']]);if(!p||!admin()||!logged())return;if(await hash(p[0],security.salt)!==security.hash||data.staffPaymentSecurity!==security||!admin()||!logged()){alert('Incorrect PIN or session changed');return;}operator='admin';selectedSecurity=security;}else{operator='staff';selectedSecurity=null;}refreshOperator();}catch(e){alert('Operator selection failed: '+e.message)}finally{choosing=false;}}
+switcher.onclick=chooseOperator;
+window.bikiChooseBillingOperator=chooseOperator;
+let wasLogged=false;
+setInterval(()=>{const active=logged();if(!active){window.bikiClearBillingOperator();refreshOperator();}else if(!wasLogged){chooseOperator();}wasLogged=active;},700);
 el('staffPaymentPasswordBtn').onclick=changePassword;renderSalesHistory();
 })();
