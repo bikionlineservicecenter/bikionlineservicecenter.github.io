@@ -23,7 +23,8 @@ function refreshOperator(){const role=window.bikiBillingOperator();switcher.text
 async function chooseOperator(){if(!logged()||choosing)return;choosing=true;try{const v=await dialog('Select Billing Operator',[['Who is billing?','staff']]);if(!v||!logged())return;if(v[0]==='SELF (ADMIN)'){const security=data.staffPaymentSecurity;if(!admin()||!security){alert('Admin login and existing Staff Payment PIN required.');return;}const p=await dialog('Verify Admin',[['Payment PIN','password']]);if(!p||!admin()||!logged())return;if(await hash(p[0],security.salt)!==security.hash||data.staffPaymentSecurity!==security||!admin()||!logged()){alert('Incorrect PIN or session changed');return;}operator='admin';selectedSecurity=security;}else{operator='staff';selectedSecurity=null;}refreshOperator();}catch(e){alert('Operator selection failed: '+e.message)}finally{choosing=false;}}
 switcher.onclick=chooseOperator;
 window.bikiChooseBillingOperator=chooseOperator;
-let wasLogged=false;
-setInterval(()=>{const active=logged();if(!active){window.bikiClearBillingOperator();refreshOperator();}else if(!wasLogged){chooseOperator();}wasLogged=active;},700);
+let wasLogged=false,wasSales=false;
+setInterval(()=>{const active=logged();if(!active){window.bikiClearBillingOperator();refreshOperator();}else if(el('sales')?.classList.contains('active')&&!window.bikiBillingOperator()&&!wasSales){chooseOperator();}wasLogged=active;wasSales=active&&!!el('sales')?.classList.contains('active');},700);
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-page="sales"]')&&logged()&&!window.bikiBillingOperator())chooseOperator();});
 el('staffPaymentPasswordBtn').onclick=changePassword;renderSalesHistory();
 })();
