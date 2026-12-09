@@ -1234,6 +1234,8 @@ document.getElementById('bikiBillWhatsAppLink').addEventListener('click',functio
  e.preventDefault();if(this.dataset.saleId)sendSalesHistoryWhatsApp(this.dataset.saleId);
 });
 $('saveBillBtn').onclick=()=>{
+ const billingOperator=window.bikiBillingOperator?.();if(!billingOperator){window.bikiChooseBillingOperator?.();return;}
+
  const selectedDate=$('saleBillDate').value,today=localSaleDate(new Date());$('saleBillDate').max=today;if(!/^\d{4}-\d{2}-\d{2}$/.test(selectedDate)||selectedDate>today||!$('saleBillDate').validity.valid){alert('সঠিক Bill Date নির্বাচন করুন');$('saleBillDate').focus();return;}
  if(!billItems.length){alert('প্রথমে Product বা Service যোগ করুন');return}
  const customerPhone=$('salePhone').value.trim();
@@ -1256,7 +1258,7 @@ $('saveBillBtn').onclick=()=>{
  Object.assign(s,{date,time,createdAt:old?old.createdAt:now.toISOString(),customer,phone:$('salePhone').value.trim(),mode,discount:billDiscount(),total,paidAmount:paid,dueAmount,items:billItems.map(i=>({...i})),productName:billItems.map(i=>i.name).join(', '),qty:billItems.reduce((n,i)=>n+i.qty,0),modifiedAt:old?now.toISOString():undefined});
  s.previousCustomerDue=bikiDuePhone(s.phone)?bikiDueSum(data.dues.filter(d=>bikiDuePhone(d.phone)===bikiDuePhone(s.phone)&&d.saleId!==s.id&&d.id!==s.dueId)):0;
  s.customerDueAtSale=bikiRoundMoney(s.previousCustomerDue+dueAmount);
- if(!old){s.billingRole=sessionStorage.getItem('biki_active_role')==='admin'?'admin':'staff';data.sales.push(s);}
+ if(!old){s.billingRole=billingOperator;s.billingOperatorVerified=true;data.sales.push(s);}
  let tx=s.transactionId?data.transactions.find(x=>x.id===s.transactionId):null;
  if(!tx){tx={id:id(),kind:'income'};data.transactions.push(tx);s.transactionId=tx.id}
  Object.assign(tx,{date,title:'Invoice Sale: '+s.receiptNo,customer,amount:paid,mode:mode==='Due'?'Cash':mode});
@@ -1616,7 +1618,7 @@ $('pinUnlockForm').onsubmit=e=>{e.preventDefault();if(!bikiIsStaff()&&$('unlockP
 $('usePasswordBtn').onclick=()=>bikiShowLoginMode(false);
 $('pinSettingsForm').onsubmit=e=>{e.preventDefault();const a=$('newLockPin').value,b=$('confirmLockPin').value;if($('pinCurrentPassword').value!==getCredentials().password){alert('Current Login Password ভুল।');return}if(!/^[0-9]{4,6}$/.test(a)||a!==b){alert('৪–৬ সংখ্যার একই PIN দুবার দিন।');return}localStorage.setItem('biki_screen_lock_pin',a);e.target.reset();$('pinStatus').textContent='PIN সেট করা হয়েছে।';alert('Screen Lock PIN saved')};
 $('removePinBtn').onclick=()=>{if($('pinCurrentPassword').value!==getCredentials().password){alert('PIN সরাতে Current Login Password লিখুন।');return}localStorage.removeItem('biki_screen_lock_pin');$('pinSettingsForm').reset();$('pinStatus').textContent='PIN সরানো হয়েছে।';alert('PIN removed')};
-function logout(){bikiNotifyVoice("ধন্যবাদ, আবার দেখা হবে।","Thank you, see you again.");sessionStorage.removeItem("biki_page_v1");sessionStorage.removeItem('biki_active_role');sessionStorage.removeItem('biki_logged_in');sessionStorage.removeItem('biki_last_activity');$('loginOverlay').style.display='grid';$('loginSubtitle').textContent='Admin Login · আপনার হিসাব সুরক্ষিত রাখুন';$('loginPass').value='';bikiPrefillUsername();bikiShowLoginMode(false);}
+function logout(){window.bikiClearBillingOperator?.();bikiNotifyVoice("ধন্যবাদ, আবার দেখা হবে।","Thank you, see you again.");sessionStorage.removeItem("biki_page_v1");sessionStorage.removeItem('biki_active_role');sessionStorage.removeItem('biki_logged_in');sessionStorage.removeItem('biki_last_activity');$('loginOverlay').style.display='grid';$('loginSubtitle').textContent='Admin Login · আপনার হিসাব সুরক্ষিত রাখুন';$('loginPass').value='';bikiPrefillUsername();bikiShowLoginMode(false);}
 $('credentialsForm').onsubmit=e=>{e.preventDefault();let u=$('newUsername').value.trim(),p=$('newPassword').value;if(!u||p.length<4){alert('Username দিন এবং Password কমপক্ষে ৪ অক্ষরের করুন');return}localStorage.setItem('biki_login_credentials',JSON.stringify({username:u,password:p}));bikiRememberUsername(u);bikiPrefillUsername();e.target.reset();alert('Login details updated. পরেরবার নতুন তথ্য দিয়ে Login করবেন।')}
 
 // Auto-lock after 5 minutes without user activity. Unlock with existing login credentials.
@@ -2296,6 +2298,6 @@ el('bikiPayMenu').onclick=e=>{e.preventDefault();e.stopPropagation();window.biki
 window.addEventListener('hashchange',()=>{if(/^#pay=/.test(location.hash))movePay(home);},true);
 window.addEventListener('hashchange',publicPay);publicPay();
 })();
-</script><script>document.getElementById('customerNameFilter').addEventListener('input',bikiRenderCustomerList);document.getElementById('customerNameFilterReset').addEventListener('click',()=>{document.getElementById('customerNameFilter').value='';bikiRenderCustomerList();});</script><style id="biki-customer-case">#saleCustomer,#bikiCustomerMatches button,#bikiCustomerMatches strong{text-transform:none!important}</style><script src="./biki-staff-receipt.js?v=7" defer></script><script id="biki-sale-name-titlecase">
+</script><script>document.getElementById('customerNameFilter').addEventListener('input',bikiRenderCustomerList);document.getElementById('customerNameFilterReset').addEventListener('click',()=>{document.getElementById('customerNameFilter').value='';bikiRenderCustomerList();});</script><style id="biki-customer-case">#saleCustomer,#bikiCustomerMatches button,#bikiCustomerMatches strong{text-transform:none!important}</style><script src="./biki-staff-receipt.js?v=8" defer></script><script id="biki-sale-name-titlecase">
 (function(){const field=document.getElementById('saleCustomer');if(!field)return;const format=v=>v.toLocaleLowerCase('en-IN').replace(/(^|\s)(\p{L})/gu,(_,space,ch)=>space+ch.toLocaleUpperCase('en-IN'));function normalize(){const start=field.selectionStart,end=field.selectionEnd;const next=format(field.value);if(next!==field.value){field.value=next;if(start!==null)field.setSelectionRange(start,end)}}field.addEventListener('input',e=>{if(!e.isComposing)normalize()},true);field.addEventListener('compositionend',normalize);field.addEventListener('change',normalize);field.addEventListener('blur',normalize);const saveButton=document.getElementById('saveBillBtn');if(saveButton)saveButton.addEventListener('click',normalize,true);})();
 </script></body></html>
