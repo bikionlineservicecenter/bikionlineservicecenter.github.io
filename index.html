@@ -835,7 +835,7 @@ function del(arr,id){
  if(!record)return;
  if(arr==='dues'&&(record.saleId||record.ticketId))return alert('Linked due must be managed via Ledger.');
  if(!confirm(arr==='dues'?'Delete due without receiving payment?':'মুছে ফেলতে চান?'))return;
- data[arr]=data[arr].filter(x=>x.id!==id);save();
+ data[arr]=data[arr].filter(x=>x.id!==id);save();bikiNotifyVoice("তথ্য মুছে ফেলা হয়েছে।","Information deleted.");
  if(arr==='dues'){
    try{window.bikiTelegramAlert?.enqueue({type:'due_deleted',customer:record.name||'',amount:Number(record.amount||0),remaining_due:0,note:record.note||'',reference:record.receiptNo||record.id},'due_deleted:'+record.id)}catch(err){console.warn('Due delete alert queue failed',err)}
  }
@@ -978,7 +978,7 @@ const out=document.createElement('canvas');out.width=W;out.height=y;out.getConte
 
 function bikiDueBrand(){const logo=localStorage.getItem('biki_business_logo')||new URL('./favicon.png?v=6',location.href).href;const images=Array.from(document.querySelectorAll('#bikiPublicHome img')).filter(x=>/West Bengal Gramin Bank logo|Train Flight Bus Ticket Booking/i.test(x.alt));return `<div style="text-align:center"><img src="${esc(logo)}" style="max-width:85px;max-height:75px"><h2>${esc(localStorage.getItem('biki_business_name')||'BIKI ONLINE SERVICE CENTER')}</h2><p>${esc(localStorage.getItem('biki_business_address')||'Galimpur Bazar, Chanchal, Malda')}<br>${esc([localStorage.getItem('biki_business_mobile'),localStorage.getItem('biki_business_mobile2')].filter(Boolean).join(' / '))}</p></div><div style="display:flex;justify-content:center;gap:12px;flex-wrap:wrap">${images.map(x=>`<img src="${esc(x.src)}" alt="${esc(x.alt)}" style="max-width:42%;max-height:65px;object-fit:contain">`).join('')}</div>`;}
 function bikiGroupReceipt(i,snapshot){const d=data.dues[i];if(d)bikiDueImage(d,false,snapshot);}
-function bikiGroupReceive(i){const d=data.dues[i];if(!d)return;const g=bikiDueGroup(d).filter(x=>Number(x.amount)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));if(bikiIsStaff()&&g.some(x=>!x.saleId&&!x.ticketId))return alert('Payment requires Admin access.');const before=bikiDueSum(g),raw=prompt('Total due: '+money(before)+'\nReceived amount:',before.toFixed(2));if(raw===null)return;if(!/^\d+(?:\.\d{1,2})?$/.test(raw.trim())||!(Number(raw)>0)||Number(raw)>before)return alert('Invalid amount');const m=prompt('Cash / UPI / Bank','Cash');if(m===null)return;const method=({CASH:'Cash',UPI:'UPI',BANK:'Bank'})[m.trim().toUpperCase()];if(!method)return alert('Invalid payment method');const paid=Number(raw);if(!confirm('Receive '+money(paid)+'? Remaining '+money(before-paid)))return;let left=paid;data.proV2=data.proV2||{};data.proV2.payments=data.proV2.payments||[];const batch=id();for(const x of g){if(left<=0)break;const amount=bikiRoundMoney(Math.min(left,Number(x.amount))),payId=batch+'-'+id(),date=bikiLocalToday();x.amount=bikiRoundMoney(Number(x.amount)-amount);left=bikiRoundMoney(left-amount);data.proV2.payments.push({id:payId,dueId:x.id,date,at:new Date().toISOString(),amount,method,customer:x.name,receiptNo:x.receiptNo||'',phone:x.phone||'',dueDate:x.date||''});data.transactions.push({id:payId+'-tx',kind:'income',date,title:'Due Payment: '+(x.receiptNo||x.note||x.id),customer:x.name,amount,mode:method,dueId:x.id,receiptNo:x.receiptNo||''});const sale=data.sales.find(s=>s.id===x.saleId);if(sale)sale.dueAmount=x.amount;}save();try{window.bikiTelegramAlert?.enqueue({type:'due_payment',customer:d.name,amount:paid,remaining_due:bikiDueSum(g),payment_mode:method,reference:batch},'duepay:'+batch)}catch(e){console.warn(e)}bikiGroupReceipt(data.dues.indexOf(d),{before,paid,method});}
+function bikiGroupReceive(i){const d=data.dues[i];if(!d)return;const g=bikiDueGroup(d).filter(x=>Number(x.amount)>0).sort((a,b)=>String(a.date).localeCompare(String(b.date)));if(bikiIsStaff()&&g.some(x=>!x.saleId&&!x.ticketId))return alert('Payment requires Admin access.');const before=bikiDueSum(g),raw=prompt('Total due: '+money(before)+'\nReceived amount:',before.toFixed(2));if(raw===null)return;if(!/^\d+(?:\.\d{1,2})?$/.test(raw.trim())||!(Number(raw)>0)||Number(raw)>before)return alert('Invalid amount');const m=prompt('Cash / UPI / Bank','Cash');if(m===null)return;const method=({CASH:'Cash',UPI:'UPI',BANK:'Bank'})[m.trim().toUpperCase()];if(!method)return alert('Invalid payment method');const paid=Number(raw);if(!confirm('Receive '+money(paid)+'? Remaining '+money(before-paid)))return;let left=paid;data.proV2=data.proV2||{};data.proV2.payments=data.proV2.payments||[];const batch=id();for(const x of g){if(left<=0)break;const amount=bikiRoundMoney(Math.min(left,Number(x.amount))),payId=batch+'-'+id(),date=bikiLocalToday();x.amount=bikiRoundMoney(Number(x.amount)-amount);left=bikiRoundMoney(left-amount);data.proV2.payments.push({id:payId,dueId:x.id,date,at:new Date().toISOString(),amount,method,customer:x.name,receiptNo:x.receiptNo||'',phone:x.phone||'',dueDate:x.date||''});data.transactions.push({id:payId+'-tx',kind:'income',date,title:'Due Payment: '+(x.receiptNo||x.note||x.id),customer:x.name,amount,mode:method,dueId:x.id,receiptNo:x.receiptNo||''});const sale=data.sales.find(s=>s.id===x.saleId);if(sale)sale.dueAmount=x.amount;}save();bikiNotifyVoice('বকেয়া টাকা গ্রহণ করা হয়েছে।','Due payment received.');try{window.bikiTelegramAlert?.enqueue({type:'due_payment',customer:d.name,amount:paid,remaining_due:bikiDueSum(g),payment_mode:method,reference:batch},'duepay:'+batch)}catch(e){console.warn(e)}bikiGroupReceipt(data.dues.indexOf(d),{before,paid,method});}
 function bikiCollectInvoiceDue(dueId){
  const d=(data.dues||[]).find(x=>String(x.id)===String(dueId));
  if(!d)return alert('Due record পাওয়া যায়নি।');
@@ -1005,15 +1005,15 @@ function bikiCollectInvoiceDue(dueId){
  data.proV2.payments.push(p);
  data.transactions.push({id:payId+'-tx',kind:'income',date,title:'Due Payment: '+(d.receiptNo||d.note||d.id),customer:d.name||'',amount,mode:method,dueId:d.id,receiptNo:d.receiptNo||''});
  if(d.saleId){const sale=(data.sales||[]).find(x=>x.id===d.saleId);if(sale)sale.dueAmount=remaining;}
- save();
+ save();bikiNotifyVoice('বকেয়া টাকা গ্রহণ করা হয়েছে।','Due payment received.');
  try{window.bikiTelegramAlert?.enqueue({type:'due_payment',customer:d.name||'',amount,remaining_due:remaining,payment_mode:method,reference:d.receiptNo||d.id},'duepay:'+payId)}catch(e){console.warn(e)}
  alert('✓ Payment saved. Remaining ₹'+remaining.toFixed(2));
 }
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function id(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 $('txDate').value=bikiLocalToday();
-$('txForm').onsubmit=e=>{e.preventDefault();data.transactions.push({id:id(),kind:$('txKind').value,date:$('txDate').value,title:$('txTitle').value,customer:$('txCustomer').value,amount:+$('txAmount').value,mode:$('txMode').value});e.target.reset();$('txDate').value=bikiLocalToday();save()};
-$('productForm').onsubmit=e=>{e.preventDefault();let p={id:$('productId').value||id(),name:$('productName').value,sku:$('productSku').value,purchase:+$('purchasePrice').value,selling:+$('sellingPrice').value,qty:+$('productQty').value,low:+$('lowStock').value};let i=data.products.findIndex(x=>x.id===p.id);if(i<0)data.products.push(p);else data.products[i]=p;resetProduct();save()};
+$('txForm').onsubmit=e=>{e.preventDefault();data.transactions.push({id:id(),kind:$('txKind').value,date:$('txDate').value,title:$('txTitle').value,customer:$('txCustomer').value,amount:+$('txAmount').value,mode:$('txMode').value});const expense=$('txKind').value==='expense';e.target.reset();$('txDate').value=bikiLocalToday();save();bikiNotifyVoice(expense?'খরচ সফলভাবে যোগ হয়েছে।':'তথ্য সংরক্ষণ করা হয়েছে।',expense?'Expense added successfully.':'Information saved.')};
+$('productForm').onsubmit=e=>{e.preventDefault();let p={id:$('productId').value||id(),name:$('productName').value,sku:$('productSku').value,purchase:+$('purchasePrice').value,selling:+$('sellingPrice').value,qty:+$('productQty').value,low:+$('lowStock').value};let i=data.products.findIndex(x=>x.id===p.id);if(i<0)data.products.push(p);else data.products[i]=p;resetProduct();save();bikiNotifyVoice('তথ্য সংরক্ষণ করা হয়েছে।','Information saved.')};
 function editProduct(pid){let p=data.products.find(x=>x.id===pid);$('productId').value=p.id;$('productName').value=p.name;$('productSku').value=p.sku;$('purchasePrice').value=p.purchase;$('sellingPrice').value=p.selling;$('productQty').value=p.qty;$('lowStock').value=p.low;$('productFormTitle').textContent='Product Edit করুন';show('products')}
 function resetProduct(){$('productForm').reset();$('productId').value='';$('productFormTitle').textContent='নতুন Product যোগ করুন';$('purchasePrice').value=0;$('sellingPrice').value=0;$('productQty').value=0;$('lowStock').value=5}
 
@@ -1148,6 +1148,10 @@ function bikiSaleVoiceChime(){
   });
  }catch(e){console.warn('Sale chime unavailable',e)}
 }
+function bikiNotifyVoice(message,english){
+ if(!bikiSaleVoiceEnabled())return;
+ try{if(!window.speechSynthesis){bikiSaleVoiceChime();return;}const voices=speechSynthesis.getVoices(),bn=voices.find(v=>/^bn([-_]|$)/i.test(v.lang)),en=voices.find(v=>/^en[-_]IN$/i.test(v.lang))||voices.find(v=>/^en/i.test(v.lang));const u=new SpeechSynthesisUtterance(bn?message:english);bikiVoiceUtterance=u;u.lang=bn?bn.lang:(en?.lang||"en-IN");if(bn||en)u.voice=bn||en;u.rate=0.9;u.pitch=1;u.volume=1;speechSynthesis.cancel();speechSynthesis.speak(u);if(speechSynthesis.paused)speechSynthesis.resume();}catch(e){console.warn("Voice notification",e)}
+}
 function bikiSaleVoiceSpeak(amount,updated,force=false){
  if(!force&&!bikiSaleVoiceEnabled())return;
  bikiSaleVoiceChime();
@@ -1276,7 +1280,7 @@ $('saveBillBtn').onclick=()=>{
     }
   }
 }
-save();bikiSaleVoiceSpeak(total,!!old);window.bikiTelegramAlert?.enqueue({type:s.items?.every(i=>i.type==='service')?'service':'sale',customer:s.customer,service:s.productName,amount:s.total,paid_amount:Number(s.paidAmount??s.total),due_amount:Number(s.dueAmount??0),payment_mode:Number(s.dueAmount??0)>0?(Number(s.paidAmount??0)>0?s.mode+' + Due':'Due'):s.mode,reference:s.receiptNo,bill_date:s.date},'invoice:'+s.id);resetBill();$('billStatus').textContent='Bill '+s.receiptNo+' Saved! Sales History থেকে Print করুন।';
+save();bikiNotifyVoice(old?"তথ্য সংরক্ষণ করা হয়েছে।":"বিক্রয় সফল হয়েছে।",old?"Information saved.":"Sale successful.");window.bikiTelegramAlert?.enqueue({type:s.items?.every(i=>i.type==='service')?'service':'sale',customer:s.customer,service:s.productName,amount:s.total,paid_amount:Number(s.paidAmount??s.total),due_amount:Number(s.dueAmount??0),payment_mode:Number(s.dueAmount??0)>0?(Number(s.paidAmount??0)>0?s.mode+' + Due':'Due'):s.mode,reference:s.receiptNo,bill_date:s.date},'invoice:'+s.id);resetBill();$('billStatus').textContent='Bill '+s.receiptNo+' Saved! Sales History থেকে Print করুন।';
  /* Non-blocking confirmation: browser alert used to interrupt speech. */
  $('billStatus').textContent='✓ Receipt '+s.receiptNo+' Saved! Total '+money(total)+' · Paid '+money(paid)+' · Due '+money(dueAmount)+' — Sales History থেকে Print করুন।';
  const waStatus=document.getElementById('bikiBillWhatsAppLink');
@@ -1594,14 +1598,14 @@ function login(){
  const c=getCredentials(),u=$('loginUser').value.trim(),p=$('loginPass').value;
  if(u===c.username&&p===c.password){bikiRememberUsername(u);sessionStorage.setItem('biki_active_role','admin');bikiUnlock();}
  else if(bikiStaffAccounts().some(a=>a.username===u&&a.password===p)){bikiRememberUsername(u);sessionStorage.setItem('biki_active_role','staff');bikiUnlock();show('dashboard');}
- else $('loginError').textContent='Username অথবা Password ভুল হয়েছে।';
+ else {$('loginError').textContent='Username অথবা Password ভুল হয়েছে।';bikiNotifyVoice('দুঃখিত, আবার চেষ্টা করুন।','Sorry, please try again.');return;}bikiNotifyVoice('আপনাকে স্বাগতম।','Welcome.');
 }
 $('loginForm').onsubmit=e=>{e.preventDefault();};
 $('pinUnlockForm').onsubmit=e=>{e.preventDefault();if(!bikiIsStaff()&&$('unlockPin').value===localStorage.getItem('biki_screen_lock_pin')&&/^[0-9]{4,6}$/.test($('unlockPin').value)){bikiUnlock()}else{$('pinError').textContent='PIN ভুল হয়েছে। আবার চেষ্টা করুন।';$('unlockPin').value=''}};
 $('usePasswordBtn').onclick=()=>bikiShowLoginMode(false);
 $('pinSettingsForm').onsubmit=e=>{e.preventDefault();const a=$('newLockPin').value,b=$('confirmLockPin').value;if($('pinCurrentPassword').value!==getCredentials().password){alert('Current Login Password ভুল।');return}if(!/^[0-9]{4,6}$/.test(a)||a!==b){alert('৪–৬ সংখ্যার একই PIN দুবার দিন।');return}localStorage.setItem('biki_screen_lock_pin',a);e.target.reset();$('pinStatus').textContent='PIN সেট করা হয়েছে।';alert('Screen Lock PIN saved')};
 $('removePinBtn').onclick=()=>{if($('pinCurrentPassword').value!==getCredentials().password){alert('PIN সরাতে Current Login Password লিখুন।');return}localStorage.removeItem('biki_screen_lock_pin');$('pinSettingsForm').reset();$('pinStatus').textContent='PIN সরানো হয়েছে।';alert('PIN removed')};
-function logout(){sessionStorage.removeItem("biki_page_v1");sessionStorage.removeItem('biki_active_role');sessionStorage.removeItem('biki_logged_in');sessionStorage.removeItem('biki_last_activity');$('loginOverlay').style.display='grid';$('loginSubtitle').textContent='Admin Login · আপনার হিসাব সুরক্ষিত রাখুন';$('loginPass').value='';bikiPrefillUsername();bikiShowLoginMode(false);}
+function logout(){bikiNotifyVoice("ধন্যবাদ, আবার দেখা হবে।","Thank you, see you again.");sessionStorage.removeItem("biki_page_v1");sessionStorage.removeItem('biki_active_role');sessionStorage.removeItem('biki_logged_in');sessionStorage.removeItem('biki_last_activity');$('loginOverlay').style.display='grid';$('loginSubtitle').textContent='Admin Login · আপনার হিসাব সুরক্ষিত রাখুন';$('loginPass').value='';bikiPrefillUsername();bikiShowLoginMode(false);}
 $('credentialsForm').onsubmit=e=>{e.preventDefault();let u=$('newUsername').value.trim(),p=$('newPassword').value;if(!u||p.length<4){alert('Username দিন এবং Password কমপক্ষে ৪ অক্ষরের করুন');return}localStorage.setItem('biki_login_credentials',JSON.stringify({username:u,password:p}));bikiRememberUsername(u);bikiPrefillUsername();e.target.reset();alert('Login details updated. পরেরবার নতুন তথ্য দিয়ে Login করবেন।')}
 
 // Auto-lock after 5 minutes without user activity. Unlock with existing login credentials.
