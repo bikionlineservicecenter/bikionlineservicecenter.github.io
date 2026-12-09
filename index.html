@@ -1249,6 +1249,7 @@ $('saveBillBtn').onclick=()=>{
  if(old?.dueId&&(data.proV2?.payments||[]).some(p=>p.dueId===old.dueId)){alert('এই Receipt-এ Due Payment নেওয়া হয়েছে। Payment History থাকা অবস্থায় Bill Modify করা বন্ধ রাখা হয়েছে।');return;}
  const counts=new Map();for(let i of billItems){if(i.type==='service')continue;counts.set(i.productId,(counts.get(i.productId)||0)+i.qty)}
  for(const [pid,qty] of counts){let p=data.products.find(x=>x.id===pid);if(!p||qty>billStockAvailable(pid)){alert((p?p.name:'Product')+'-এর পর্যাপ্ত Stock নেই');return}}
+ const legacySelfConfirmed=!!(old&&old.billingOperatorVerified!==true&&billingOperator==='admin'&&confirm('এই পুরোনো বিলটি কি আপনি নিজে তৈরি করেছিলেন এবং পেমেন্ট নিজে গ্রহণ করেছেন? OK = Self (Admin), Cancel = আগের Staff Received Status থাকবে।'));
  // Stock and accounting are changed only after all validation passes.
  if(old){for(const i of saleItems(old)){if(i.type==='service')continue;let p=data.products.find(x=>x.id===i.productId);if(p)p.qty+=i.qty}}
  for(const [pid,qty] of counts)data.products.find(x=>x.id===pid).qty-=qty;
@@ -1258,7 +1259,7 @@ $('saveBillBtn').onclick=()=>{
  Object.assign(s,{date,time,createdAt:old?old.createdAt:now.toISOString(),customer,phone:$('salePhone').value.trim(),mode,discount:billDiscount(),total,paidAmount:paid,dueAmount,items:billItems.map(i=>({...i})),productName:billItems.map(i=>i.name).join(', '),qty:billItems.reduce((n,i)=>n+i.qty,0),modifiedAt:old?now.toISOString():undefined});
  s.previousCustomerDue=bikiDuePhone(s.phone)?bikiDueSum(data.dues.filter(d=>bikiDuePhone(d.phone)===bikiDuePhone(s.phone)&&d.saleId!==s.id&&d.id!==s.dueId)):0;
  s.customerDueAtSale=bikiRoundMoney(s.previousCustomerDue+dueAmount);
- if(!old){s.billingRole=billingOperator;s.billingOperatorVerified=true;data.sales.push(s);}
+ if(!old){s.billingRole=billingOperator;s.billingOperatorVerified=true;data.sales.push(s);}else{ s.lastModifiedByOperator=billingOperator; if(s.billingOperatorVerified!==true&&billingOperator==='admin'&&legacySelfConfirmed){s.billingRole='admin';s.billingOperatorVerified=true;s.billingOperatorAssignedOnModify=true;} }
  let tx=s.transactionId?data.transactions.find(x=>x.id===s.transactionId):null;
  if(!tx){tx={id:id(),kind:'income'};data.transactions.push(tx);s.transactionId=tx.id}
  Object.assign(tx,{date,title:'Invoice Sale: '+s.receiptNo,customer,amount:paid,mode:mode==='Due'?'Cash':mode});
@@ -2298,6 +2299,6 @@ el('bikiPayMenu').onclick=e=>{e.preventDefault();e.stopPropagation();window.biki
 window.addEventListener('hashchange',()=>{if(/^#pay=/.test(location.hash))movePay(home);},true);
 window.addEventListener('hashchange',publicPay);publicPay();
 })();
-</script><script>document.getElementById('customerNameFilter').addEventListener('input',bikiRenderCustomerList);document.getElementById('customerNameFilterReset').addEventListener('click',()=>{document.getElementById('customerNameFilter').value='';bikiRenderCustomerList();});</script><style id="biki-customer-case">#saleCustomer,#bikiCustomerMatches button,#bikiCustomerMatches strong{text-transform:none!important}</style><script src="./biki-staff-receipt.js?v=11" defer></script><script id="biki-sale-name-titlecase">
+</script><script>document.getElementById('customerNameFilter').addEventListener('input',bikiRenderCustomerList);document.getElementById('customerNameFilterReset').addEventListener('click',()=>{document.getElementById('customerNameFilter').value='';bikiRenderCustomerList();});</script><style id="biki-customer-case">#saleCustomer,#bikiCustomerMatches button,#bikiCustomerMatches strong{text-transform:none!important}</style><script src="./biki-staff-receipt.js?v=12" defer></script><script id="biki-sale-name-titlecase">
 (function(){const field=document.getElementById('saleCustomer');if(!field)return;const format=v=>v.toLocaleLowerCase('en-IN').replace(/(^|\s)(\p{L})/gu,(_,space,ch)=>space+ch.toLocaleUpperCase('en-IN'));function normalize(){const start=field.selectionStart,end=field.selectionEnd;const next=format(field.value);if(next!==field.value){field.value=next;if(start!==null)field.setSelectionRange(start,end)}}field.addEventListener('input',e=>{if(!e.isComposing)normalize()},true);field.addEventListener('compositionend',normalize);field.addEventListener('change',normalize);field.addEventListener('blur',normalize);const saveButton=document.getElementById('saveBillBtn');if(saveButton)saveButton.addEventListener('click',normalize,true);})();
 </script></body></html>
