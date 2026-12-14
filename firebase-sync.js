@@ -49,7 +49,7 @@ function downloadBackup(){const storage={};for(let i=0;i<localStorage.length;i++
 document.getElementById('bikiCloudExport').onclick=downloadBackup;
 document.getElementById('bikiCloudImport').onclick=()=>document.getElementById('bikiCloudFile').click();
 document.getElementById('bikiCloudFile').onchange=async e=>{const f=e.target.files[0];if(!f||!ready)return;if(f.size>15*1024*1024)return alert('Backup too large (15 MB limit).');let payload;try{payload=JSON.parse(await f.text())}catch{return alert('Invalid JSON backup')}const records=payload.storage||payload.localStorage;if(!records||typeof records!=='object'||!records.biki_accounting_v1)return alert('Not a valid BIKI backup.');const keys=syncKeys.filter(k=>typeof records[k]==='string');if(!confirm('WARNING: This will OVERWRITE '+keys.length+' cloud data fields for every PC. First download a backup. Continue?'))return;busy=true;state('Importing…');try{for(const k of keys){await writeKey(k,records[k],true)}alert('Cloud import complete. Reloading latest data.');location.reload()}catch(err){alert('Import failed: '+err.message)}finally{busy=false}};
-function setLocal(k,v){applying=true;try{if(v===null)originalRemove.call(localStorage,k);else originalSet.call(localStorage,k,v)}finally{applying=false}}
+function setLocal(k,v){if(k==='biki_accounting_v1'){try{const x=JSON.parse(v);if(!x||!Array.isArray(x.transactions)||!Array.isArray(x.sales))throw Error('Invalid accounting data')}catch(e){state('Cloud accounting data missing — local data protected');return}}applying=true;try{if(v===null)originalRemove.call(localStorage,k);else originalSet.call(localStorage,k,v)}finally{applying=false}}
 function docRef(k){return db.collection('owners').doc(uid).collection('settings').doc(k)}
 async function writeKey(k,v,force=false){if(!ready&&!force)return;const bytes=new Blob([v||'']).size;if(bytes>750000&&bytes<=900000)console.warn('BIKI Cloud storage nearing document limit:',k,bytes);if(bytes>900000)throw Error(k+' exceeds Firestore document limit (900 KB). Please reduce image/PDF size.');await docRef(k).set({value:v,updatedAt:firebase.firestore.FieldValue.serverTimestamp(),deviceId:deviceId},{merge:false});lastCloud.set(k,v)}
 const deviceId='biki-'+Math.random().toString(36).slice(2);
@@ -79,7 +79,10 @@ const snap=await db.collection('owners').doc(uid).collection('settings').get({so
 if(myGeneration!==generation||closing||!auth.currentUser||auth.currentUser.uid!==user.uid)return;
 if(!idleValid(user)){await signout('Session expired. Please sign in again.');return}
 const docs=new Map(snap.docs.map(d=>[d.id,d.data().value]));
-if(!docs.has('biki_accounting_v1')){msg('Cloud database is empty. Login succeeded. You can import an old backup after opening.');}
+const incoming=docs.get('biki_accounting_v1');const localAccounting=localStorage.getItem('biki_accounting_v1');
+function validAccounting(v){try{const x=JSON.parse(v);return !!x&&Array.isArray(x.transactions)&&Array.isArray(x.sales)}catch{return false}}
+if(!validAccounting(incoming)){throw Error('Cloud accounting data missing or invalid. Existing local data preserved. Contact admin for recovery.')}
+if(localAccounting&&localAccounting!==incoming){originalSet.call(localStorage,'biki_recovery_before_cloud_'+user.uid,localAccounting);}
 let changed=false;for(const k of syncKeys){const v=docs.has(k)?docs.get(k):null;if(localStorage.getItem(k)!==v){setLocal(k,v);changed=true}lastCloud.set(k,v)}
 // Discard the legacy local username/password and legacy staff credentials; Firebase is authoritative.
 originalRemove.call(localStorage,'biki_login_credentials');originalRemove.call(localStorage,'biki_staff_accounts_v1');originalRemove.call(localStorage,'biki_screen_lock_pin');originalRemove.call(localStorage,'biki_recovery_verifier_v1');
