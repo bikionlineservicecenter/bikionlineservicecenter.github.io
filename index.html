@@ -1631,7 +1631,7 @@ function bikiPrefillUsername(){const field=$('loginUser');if(field)field.value=l
 function bikiRememberUsername(username){localStorage.setItem(BIKI_REMEMBERED_USERNAME_KEY,username);}
 bikiPrefillUsername();
 function bikiShowLoginMode(pinMode){$('pinUnlockForm').style.display=pinMode?'block':'none';$('loginForm').style.display=pinMode?'none':'block';$('pinError').textContent='';$('forgotAccessBtn').style.display='inline-block';$('bikiRecoveryForm').style.display='none';}
-function bikiUnlock(){sessionStorage.setItem('biki_logged_in','yes');bikiLastActivity=Date.now();sessionStorage.setItem('biki_last_activity',String(bikiLastActivity));$('loginOverlay').style.display='none';$('loginError').textContent='';$('loginSubtitle').textContent='Admin Login · আপনার হিসাব সুরক্ষিত রাখুন';$('loginPass').value='';$('unlockPin').value='';bikiShowLoginMode(false);bikiApplyStaffPermissions();}
+function bikiUnlock(){sessionStorage.setItem('biki_logged_in','yes');window.bikiResetIdleClock?.();bikiLastActivity=Date.now();sessionStorage.setItem('biki_last_activity',String(bikiLastActivity));$('loginOverlay').style.display='none';$('loginError').textContent='';$('loginSubtitle').textContent='Admin Login · আপনার হিসাব সুরক্ষিত রাখুন';$('loginPass').value='';$('unlockPin').value='';bikiShowLoginMode(false);bikiApplyStaffPermissions();}
 function login(){
  const c=getCredentials(),u=$('loginUser').value.trim(),p=$('loginPass').value;
  if(u===c.username&&p===c.password){bikiRememberUsername(u);sessionStorage.setItem('biki_active_role','admin');bikiUnlock();}
@@ -1647,7 +1647,7 @@ function logout(){window.bikiClearBillingOperator?.();bikiNotifyVoice("ধন্
 $('credentialsForm').onsubmit=e=>{e.preventDefault();let u=$('newUsername').value.trim(),p=$('newPassword').value;if(!u||p.length<4){alert('Username দিন এবং Password কমপক্ষে ৪ অক্ষরের করুন');return}localStorage.setItem('biki_login_credentials',JSON.stringify({username:u,password:p}));bikiRememberUsername(u);bikiPrefillUsername();e.target.reset();alert('Login details updated. পরেরবার নতুন তথ্য দিয়ে Login করবেন।')}
 
 // Auto-lock after 30 minutes without user activity. Unlock with existing login credentials.
-const BIKI_LOCK_AFTER_MS=5*60*1000;
+const BIKI_LOCK_AFTER_MS=30*60*1000;
 let bikiLastActivity=Number(sessionStorage.getItem('biki_last_activity'))||Date.now();
 // Unified screen lock: NEVER change authentication state when locking.
 function bikiLockScreen(reason){
@@ -1940,7 +1940,7 @@ function refresh(){if(!el('businessV2'))return;purchases();orders();tickets();at
 <div id="bikiPinOverlay" hidden aria-modal="true" role="dialog" aria-label="Billing screen locked"><div class="pin-box"><div style="font-size:37px">🔒</div><h2>BIKI Billing Locked</h2><p>৩০ মিনিট নিষ্ক্রিয় থাকার কারণে Screen Lock হয়েছে</p><form id="bikiPinUnlockForm"><input id="bikiPinUnlockInput" type="password" inputmode="numeric" pattern="[0-9]{4,6}" minlength="4" maxlength="6" autocomplete="off" placeholder="৪–৬ সংখ্যার PIN" required/><div id="bikiPinError" class="pin-error" aria-live="polite"></div><button type="submit">🔓 Unlock Dashboard</button></form><p class="pin-hint">PIN ভুলে গেলে অ্যাকাউন্টের মূল Login দিয়ে পুনরায় প্রবেশ করলেও এই ডিভাইসের PIN মুছে যাবে না। PIN পরিবর্তনের জন্য পুরোনো PIN প্রয়োজন।</p></div></div>
 <script id="biki-pin-feature">
 (function(){'use strict';
-const KEY='biki_screen_pin_v1', LOCK='biki_screen_locked_v1', TIMEOUT=1800000;
+const KEY='biki_screen_pin_v1', LOCK='biki_screen_locked_v1', TIMEOUT=BIKI_LOCK_AFTER_MS;
 let lastActive=Number(sessionStorage.getItem("biki_last_activity"))||Date.now(), lastVerify=0, failed=0, busy=false;
 const el=id=>document.getElementById(id);
 const isPublic=()=>{const p=el('bikiPublicHome');return !!(p&&!p.hidden)};
@@ -1957,7 +1957,8 @@ function unlock(){sessionStorage.removeItem(LOCK);el('bikiPinOverlay').hidden=tr
 window.bikiPinLockNow=()=>{if(getRecord())lock();else alert('প্রথমে Settings → Auto Screen Lock & PIN Security থেকে PIN সেট করুন।')};
 function renderSettings(){/* PIN settings panel intentionally removed from Settings; PIN lock/unlock logic preserved. */}
 function init(){renderSettings();el('bikiPinUnlockForm').addEventListener('submit',async e=>{e.preventDefault();if(busy)return;const input=el('bikiPinUnlockInput'),msg=el('bikiPinError');if(Date.now()-lastVerify<1000)return;lastVerify=Date.now();busy=true;try{if(await verify(input.value)){unlock()}else{failed++;msg.textContent='ভুল PIN। আবার চেষ্টা করুন।';input.value='';if(failed>=5){msg.textContent='অনেকবার ভুল PIN দেওয়া হয়েছে। ৩০ সেকেন্ড অপেক্ষা করুন।';input.disabled=true;setTimeout(()=>{input.disabled=false;failed=0;msg.textContent='';input.focus()},30000)}}}catch{msg.textContent='Unlock করা যায়নি'}finally{busy=false}});
-for(const event of ['pointerdown','keydown','touchstart','scroll'])document.addEventListener(event,e=>{if(el('bikiPinOverlay').hidden&&isDashboard()&&e.isTrusted){lastActive=Date.now();sessionStorage.setItem("biki_last_activity",String(lastActive));}},{passive:true});
+window.bikiResetIdleClock=()=>{lastActive=Date.now();sessionStorage.setItem('biki_last_activity',String(lastActive));};
+for(const event of ['pointerdown','pointermove','keydown','touchstart','scroll','wheel'])document.addEventListener(event,e=>{if(el('bikiPinOverlay').hidden&&isDashboard()&&e.isTrusted&&Date.now()-lastActive<TIMEOUT&&Date.now()-lastActive>=500){window.bikiResetIdleClock();}},{passive:true,capture:true});
 setInterval(()=>{if(!getRecord()||!isDashboard())return;if(sessionStorage.getItem(LOCK)==='1'){if(el('bikiPinOverlay').hidden)lock();return}if(Date.now()-lastActive>=TIMEOUT)lock()},1000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&getRecord()&&isDashboard()&&Date.now()-lastActive>=TIMEOUT)lock()});
 window.addEventListener('pageshow',()=>{if(sessionStorage.getItem(LOCK)==='1'&&isDashboard())lock()});
