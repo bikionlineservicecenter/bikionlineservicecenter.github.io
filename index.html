@@ -1358,8 +1358,13 @@ async function downloadReceiptPDF(sid, printWindow=null){
  const due=Math.max(0,linked.length?linked.reduce((n,d)=>n+Number(d.amount||0),0):Number(s.dueAmount||0));
  const paid=Math.max(0,Number(s.total||0)-due);
  const pages=Math.max(1,Math.ceil(items.length/15));
+ const outline=(x,y,w,h,col)=>{doc.setDrawColor(col);doc.setLineWidth(.22);doc.line(x,y,x+w,y);doc.line(x+w,y,x+w,y+h);doc.line(x+w,y+h,x,y+h);doc.line(x,y+h,x,y)};
+ const decor=document.createElement('canvas');decor.width=840;decor.height=1188;const dc=decor.getContext('2d');dc.fillStyle='#ffffff';dc.fillRect(0,0,840,1188);dc.scale(4,4);
+ function wave(y,flip){dc.save();dc.translate(0,y);if(flip)dc.scale(1,-1);for(const [col,h] of [['#f1f8fe',15],['#e4f1fc',9],['#d4e8fa',4]]){dc.fillStyle=col;dc.beginPath();dc.moveTo(0,0);dc.lineTo(210,0);dc.lineTo(210,h);dc.bezierCurveTo(170,h,155,0,105,0);dc.bezierCurveTo(55,0,35,h,0,h);dc.closePath();dc.fill()}dc.restore()}
+ wave(0,false);wave(297,true);dc.strokeStyle='#d7e8f7';dc.lineWidth=.25;dc.strokeRect(2,2,206,293);
+ if(logo){dc.save();dc.globalAlpha=.065;const k=Math.min(58/logo.width,58/logo.height);dc.drawImage(logo,105-logo.width*k/2,141-logo.height*k/2,logo.width*k,logo.height*k);dc.restore()}
  for(let p=0;p<pages;p++){if(p)doc.addPage();
- box(0,30,210,.55,blue);box(0,31,210,.3,'#b9d8f3');image(logo,8,4,23,23);
+ doc.addImage(decor,'PNG',0,0,210,297);box(0,30,210,.55,blue);box(0,31,210,.3,'#b9d8f3');image(logo,8,4,23,23);
  t(shop,35,12,19,true,navy,'left',165);t('Digital Services | Banking | CSC | Online Application',35,19,9,false,navy,'left',165);t(address+(phones?' | '+phones:''),35,25,8,false,navy,'left',165);
  box(53,37,104,10,'#edf6ff');doc.setDrawColor('#78a9d8');doc.setLineWidth(.25);doc.line(53,37,157,37);doc.line(53,47,157,47);t('PAYMENT RECEIPT',105,44,15,true,navy,'center');
  t('Receipt No: '+(s.receiptNo||''),10,54,10,true);t('Date: '+(s.date||'')+' '+(s.time||''),200,54,10,true,navy,'right',90);
@@ -1367,17 +1372,17 @@ async function downloadReceiptPDF(sid, printWindow=null){
  t('Payment Mode: '+(s.mode||'-'),10,70,10);t('Page '+(p+1)+' / '+pages,200,70,9,false,navy,'right');
  const xs=[10,23,115,137,166,200],top=76,rowH=7.5;
  box(10,top,190,9,'#e5f1fc');['Sl.','Description / Particulars','Qty','Rate (Rs.)','Amount (Rs.)'].forEach((v,i)=>t(v,(xs[i]+xs[i+1])/2,82,9,true,navy,'center',xs[i+1]-xs[i]-2));
- doc.setDrawColor('#9bb5d0');doc.setLineWidth(.18);
+ outline(10,top,190,9,'#91b7dc');doc.setDrawColor('#9bb5d0');doc.setLineWidth(.18);
  const chunk=items.slice(p*15,p*15+15),count=15;
- for(let j=0;j<count;j++){let y=85+j*rowH;if(j%2&&chunk[j])box(10,y,190,rowH,'#f7fbff');const i=chunk[j];if(i){t(p*15+j+1,16.5,y+5,9,false,navy,'center');t(i.name||'Item',25,y+5,10,false,navy,'left',88);t(i.qty,126,y+5,10,false,navy,'center',20);t(fmt(i.price),164,y+5,10,false,navy,'right',25);t(fmt(Number(i.qty||0)*Number(i.price||0)),198,y+5,10,true,navy,'right',30)}doc.line(10,y+rowH,200,y+rowH)}
+ for(let j=0;j<count;j++){let y=85+j*rowH;const i=chunk[j];if(i){t(p*15+j+1,16.5,y+5,9,false,navy,'center');t(i.name||'Item',25,y+5,10,false,navy,'left',88);t(i.qty,126,y+5,10,false,navy,'center',20);t(fmt(i.price),164,y+5,10,false,navy,'right',25);t(fmt(Number(i.qty||0)*Number(i.price||0)),198,y+5,10,true,navy,'right',30)}doc.line(10,y+rowH,200,y+rowH)}
  xs.forEach(x=>doc.line(x,85,x,85+count*rowH));
- if(p===pages-1){const y=201;box(10,y,90,28,paid>0?'#f5fbf6':'#fffbf3');t(paid>0?'PAYMENT RECEIVED':'PAYMENT PENDING',55,y+9,12,true,paid>0?green:'#9a5800','center',86);t('Rs. '+fmt(paid),55,y+20,19,true,navy,'center',86);
+ if(p===pages-1){const y=201;box(10,y,90,28,paid>0?'#f5fbf6':'#fffbf3');outline(10,y,90,28,paid>0?'#a8d4b3':'#e7c999');t(paid>0?'PAYMENT RECEIVED':'PAYMENT PENDING',55,y+9,12,true,paid>0?green:'#9a5800','center',86);t('Rs. '+fmt(paid),55,y+20,19,true,navy,'center',86);
  [['Subtotal',subtotal],['Discount',s.discount],['Total Bill',s.total],['Received Amount',paid],['Remaining Due',due]].forEach(([label,n],j)=>{let yy=y+j*7;box(105,yy,95,7,j===2?'#eaf4ff':'#ffffff');t(label,108,yy+5,10,true,j===4?red:j===3?green:navy);t('Rs. '+fmt(n),197,yy+5,10,true,j===4?red:j===3?green:navy,'right',39)});
- if(qr){image(qr,12,239,24,24);t('Scan & Pay',24,267,8,false,navy,'center')}
+ outline(105,y,95,35,'#b6cce2');if(qr){image(qr,12,239,24,24);t('Scan & Pay',24,267,8,false,navy,'center')}
  t('Thank You!',105,249,18,true,blue,'center');t('Thank you for choosing our services.',105,256,9,false,navy,'center');if(bikiInvoiceConfig().signature){doc.line(157,268,198,268);t('Authorized Signature',177,273,8,false,navy,'center')}
  t(bikiInvoiceConfig().footer||'Computer-generated receipt',105,279,8,false,navy,'center',185);
  }else t('Continued on next page',105,215,11,true,navy,'center');
- box(10,285,190,.35,'#a7c9e9');box(10,295,190,.35,'#a7c9e9');t('Powered by '+shop,105,293.5,10,true,navy,'center',195);
+ outline(35,287,140,8,'#a7c9e9');t('Powered by '+shop,105,293.5,10,true,navy,'center',195);
  }
  doc.save('BIKI_Receipt_'+String(s.receiptNo||'invoice').replace(/[^a-zA-Z0-9_-]/g,'_')+'.pdf');
  }catch(e){if(printWindow){printWindow.remove();document.body.classList.remove('biki-printing-receipt')}console.error(e);alert('PDF তৈরি করা যায়নি: '+(e?.message||String(e)))}finally{if(btn?.tagName==='BUTTON'){btn.disabled=false;btn.textContent=printWindow?'Print':'⬇ Receipt PDF'}}
