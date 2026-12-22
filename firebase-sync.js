@@ -10,8 +10,8 @@ const originalRemove=Storage.prototype.removeItem;
 const config=window.BIKI_FIREBASE_CONFIG||{};
 const configured=!!(config.apiKey&&!config.apiKey.startsWith('PASTE_')&&config.projectId&&!config.projectId.startsWith('PASTE_')&&config.appId&&!config.appId.startsWith('PASTE_'));
 let auth,db,uid=null,ready=false,unsub=null,applying=false,writeChain=Promise.resolve(),pending=new Map(),lastCloud=new Map(),serverRevision=new Map(),busy=false;
-// Five-minute Firebase session timeout; independent of legacy PIN activity timestamps.
-const IDLE_LIMIT=300000, IDLE_KEY='biki_firebase_activity_v2';
+// Thirty-minute Firebase session timeout; independent of legacy PIN activity timestamps.
+const IDLE_LIMIT=30*60*1000, IDLE_KEY='biki_firebase_activity_v2';
 let loginAttempt=false, closing=false, signoutTask=null, generation=0, loadingUid=null;
 function idleRecord(){try{return JSON.parse(localStorage.getItem(IDLE_KEY)||'null')}catch{return null}}
 function idleValid(user,now=Date.now()){const r=idleRecord();return !!(user&&r&&r.uid===user.uid&&Number.isFinite(r.at)&&r.at<=now&&now-r.at<IDLE_LIMIT)}
@@ -24,7 +24,7 @@ function clearAuthUi(message){
 }
 function checkIdle(){
  if(closing||loginAttempt||!auth||!auth.currentUser)return false;
- if(!idleValid(auth.currentUser)){void signout('5 minutes inactive. Please sign in again.');return false}
+ if(!idleValid(auth.currentUser)){void signout('30 minutes inactive. Please sign in again.');return false}
  return true;
 }
 function realActivity(e){
