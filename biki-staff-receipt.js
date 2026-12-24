@@ -40,7 +40,74 @@ function dialog(title,fields){return new Promise(resolve=>{const d=document.crea
 let busy=false;
 async function changePassword(){if(!admin()||busy)return;busy=true;try{const old=data.staffPaymentSecurity;const fields=old?[['Current payment PIN','password'],['New PIN (4–6 digits)','password'],['Confirm new PIN','password']]:[['New PIN (4–6 digits)','password'],['Confirm new PIN','password']];const v=await dialog('Staff Payment Security',fields);if(!v||!admin())return;if(old&&await hash(v[0],old.salt)!==old.hash)return alert('Incorrect current password');const p=v[v.length-2];if(!/^\d{4,6}$/.test(p)||p!==v[v.length-1])return alert('Enter matching PINs of 4–6 digits');const salt=hex(crypto.getRandomValues(new Uint8Array(16)));const digest=await hash(p,salt);if(!admin()||data.staffPaymentSecurity!==old)return;data.staffPaymentSecurity={salt,hash:digest};save();alert('Payment password saved. Wait for Saved online status.')}catch(e){alert('Password setup failed: '+e.message)}finally{busy=false}}
 async function receive(id){if(!admin()||busy)return;const s=data.sales.find(x=>String(x.id)===id);if(!s||!amount(s)||auto(s)||(!valid(s)&&!remaining(s)))return;const security=data.staffPaymentSecurity;if(!security)return alert('First set Staff Payment Password in Settings.');busy=true;try{const undo=valid(s),a=undo?Number(s.staffReceipt.amount):remaining(s);const verified=!undo&&window.bikiBillingOperator?.()==='admin';const v=verified?['SELF (ADMIN)']:await dialog((undo?'Undo received: ':'Confirm received: ')+s.receiptNo+' • ₹'+a,undo?[['Payment PIN','password']]:[['Collected by','staff'],['Payment PIN','password']]);if(!v||!admin())return;if(verified){if(window.bikiBillingOperator?.()!=='admin')return alert('Admin verification expired. Try again.')}else if(await hash(v[v.length-1],security.salt)!==security.hash)return alert('Incorrect payment password');if(!admin()||data.staffPaymentSecurity!==security||!data.sales.includes(s)||(undo?Number(s.staffReceipt.amount):remaining(s))!==a||valid(s)!==undo)return alert('Data changed. Try again.');const at=new Date().toISOString();s.staffReceipt=undo?{...s.staffReceipt,received:false,undoneAt:at}:{received:true,amount:a,staff:v[0],verifiedBy:'ADMIN',at};save();if(!undo&&typeof bikiNotifyVoice==='function')bikiNotifyVoice('টাকা গ্রহণ করা হয়েছে।','Payment received.')}catch(e){alert('Verification failed: '+e.message)}finally{busy=false}}
-const original=renderSalesHistory;renderSalesHistory=function(){original();try{const {sales,invalid}=historySales();if(invalid)return;const eligible=sales.filter(s=>amount(s)>0);const self=eligible.filter(auto).reduce((n,s)=>n+amount(s),0),got=eligible.filter(s=>!auto(s)).reduce((n,s)=>n+amount(s)-remaining(s),0),pending=eligible.reduce((n,s)=>n+remaining(s),0);if(!el('staffReceiptSummary'))return;el('staffReceiptSummary').textContent='Admin Self: '+money(self)+' • Staff Received: '+money(got)+' • Staff Pending: '+money(pending);Array.from(el('salesRows').rows).forEach((row,i)=>{const s=sales[i];if(!s)return;const cell=row.insertCell();if(s.billingOperatorVerified===true&&s.billingRole==='admin'&&Number(s.paidAmount??s.total)>0){cell.textContent='✓ Self (Admin) — Auto Received';cell.style.color='#078443';return;}if(!amount(s)){const paid=Number(s.paidAmount??(String(s.mode).toLowerCase()==='due'?0:s.total))||0;const role=s.billingOperatorVerified===true?(s.billingRole==='admin'?'Self (Admin)':'Kausar Ali'):'Operator not recorded';cell.textContent=role+' — '+(paid<=0?'Due / Unpaid':'Digital Payment');return}if(!valid(s)&&remaining(s)===0){cell.textContent='✓ Received via operator payment';cell.style.color='#078443';return;}const yes=valid(s);const btn=document.createElement('button');btn.type='button';btn.className='outline';btn.style.cssText='white-space:nowrap;color:'+(yes?'#078443':'#b45309');btn.textContent=yes?'✓ Received / Undo':'☐ Receive';btn.onclick=()=>receive(String(s.id));cell.append(btn);const info=document.createElement('small');info.style.display='block';info.textContent=yes?s.staffReceipt.staff+' • '+new Date(s.staffReceipt.at).toLocaleString('en-IN'):'Pending: '+money(remaining(s));cell.append(info)})}catch(e){console.error('Staff receipt display:',e)}};
+
+/* Bulk Staff Received: current Sales History filter only. */
+const bulkSelected=new Map();
+let bulkFilter='',bulkVisible=[],bulkChecks=[],bulkWasAdmin=false;
+const bulkBar=document.createElement('div');
+bulkBar.id='bikiStaffBulkActions';
+bulkBar.style.cssText='display:none;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 12px;margin:0 0 12px;border:1px solid #ccd9e8;border-radius:10px';
+const bulkLabel=document.createElement('label');
+bulkLabel.style.cssText='display:inline-flex;align-items:center;gap:7px;cursor:pointer;font-weight:600';
+const bulkAll=document.createElement('input');bulkAll.type='checkbox';bulkAll.style.cssText='width:18px;height:18px;min-width:18px;margin:0;cursor:pointer';
+bulkLabel.append(bulkAll,'Select All Pending');
+const bulkStatus=document.createElement('span');bulkStatus.setAttribute('aria-live','polite');
+const bulkButton=document.createElement('button');bulkButton.type='button';bulkButton.className='primary';bulkButton.textContent='Receive Selected';
+bulkBar.append(bulkLabel,bulkStatus,bulkButton);
+el('salesRows').closest('.tablewrap').before(bulkBar);
+const bulkEligible=s=>!!s&&s.id!=null&&amount(s)>0&&!auto(s)&&!valid(s)&&Number.isSafeInteger(Math.round(remaining(s)*100))&&remaining(s)>0;
+const bulkScope=()=>['historyFilterType','historyDay','historyMonth','historyYear','historyFrom','historyTo','historySearch'].map(id=>el(id)?.value||'').join('|');
+function bulkRefresh(){
+ const active=admin();bulkBar.style.display=active?'flex':'none';
+ if(!active)bulkSelected.clear();
+ const visible=new Set(bulkVisible);
+ for(const [s,cents] of bulkSelected)if(!visible.has(s)||!bulkEligible(s)||Math.round(remaining(s)*100)!==cents)bulkSelected.delete(s);
+ const count=bulkSelected.size,total=[...bulkSelected.values()].reduce((a,b)=>a+b,0);
+ bulkAll.checked=bulkVisible.length>0&&count===bulkVisible.length;
+ bulkAll.indeterminate=count>0&&count<bulkVisible.length;
+ bulkAll.disabled=!active||busy||!bulkVisible.length;
+ bulkButton.disabled=!active||busy||!count;
+ bulkStatus.textContent=count+' selected • '+money(total/100)+' pending cash';
+ for(const {s,box} of bulkChecks){box.checked=bulkSelected.has(s);box.disabled=!active||busy;}
+}
+bulkAll.onchange=()=>{if(!admin()||busy)return;if(bulkAll.checked){for(const s of bulkVisible)if(bulkEligible(s))bulkSelected.set(s,Math.round(remaining(s)*100));}else bulkSelected.clear();bulkRefresh();};
+async function receiveSelected(){
+ if(!admin()||busy||!bulkSelected.size)return;
+ const security=data.staffPaymentSecurity;if(!security)return alert('First set Staff Payment Password in Settings.');
+ const batch=[...bulkSelected];const total=batch.reduce((sum,[,cents])=>sum+cents,0);
+ if(!Number.isSafeInteger(total)||total<=0)return alert('Invalid pending amount.');
+ const scope=bulkScope();busy=true;bulkRefresh();
+ try{
+  const verified=window.bikiBillingOperator?.()==='admin';
+  const title='Receive '+batch.length+' selected bills • '+money(total/100);
+  const v=verified?(confirm(title+'? Confirm only if this cash has been collected.')?['SELF (ADMIN)']:null):await dialog(title,[['Collected by','staff'],['Payment PIN','password']]);
+  if(!v||!admin())return;
+  if(verified){if(window.bikiBillingOperator?.()!=='admin')return alert('Admin verification expired. Try again.');}
+  else if(await hash(v[v.length-1],security.salt)!==security.hash)return alert('Incorrect payment password');
+  const filtered=historySales();const current=new Set(filtered.sales);
+  if(!admin()||data.staffPaymentSecurity!==security||bulkScope()!==scope||filtered.invalid||batch.some(([s,cents])=>!data.sales.includes(s)||!current.has(s)||!bulkEligible(s)||Math.round(remaining(s)*100)!==cents))return alert('Data changed. Please select the bills again.');
+  const at=new Date().toISOString();
+  for(const [s,cents] of batch)s.staffReceipt={received:true,amount:cents/100,staff:v[0],verifiedBy:'ADMIN',at};
+  bulkSelected.clear();save();
+  if(typeof bikiNotifyVoice==='function')bikiNotifyVoice('টাকা গ্রহণ করা হয়েছে।','Payment received.');
+  alert(batch.length+' bills received • '+money(total/100));
+ }catch(e){alert('Verification failed: '+e.message);}finally{busy=false;bulkRefresh();}
+}
+bulkButton.onclick=receiveSelected;
+function bulkRender(sales){
+ const scope=bulkScope();
+ if(scope!==bulkFilter){bulkSelected.clear();bulkFilter=scope;}
+ bulkVisible=admin()?sales.filter(bulkEligible):[];bulkChecks=[];
+ const eligible=new Set(bulkVisible);
+ Array.from(el('salesRows').rows).forEach((row,i)=>{
+  const s=sales[i];if(!eligible.has(s))return;
+  const box=document.createElement('input');box.type='checkbox';box.style.cssText='width:18px;height:18px;min-width:18px;margin:0 7px 0 0;vertical-align:middle;cursor:pointer';box.setAttribute('aria-label','Select pending cash for '+(s.receiptNo||s.id));
+  box.onchange=()=>{if(!admin()||busy||!bulkEligible(s))return;if(box.checked)bulkSelected.set(s,Math.round(remaining(s)*100));else bulkSelected.delete(s);bulkRefresh();};
+  row.cells[row.cells.length-1].prepend(box);bulkChecks.push({s,box});
+ });
+ bulkRefresh();
+}
+const original=renderSalesHistory;renderSalesHistory=function(){original();try{const {sales,invalid}=historySales();if(invalid){el('staffReceiptSummary').textContent='';bulkRender([]);return;}const eligible=sales.filter(s=>amount(s)>0);const self=eligible.filter(auto).reduce((n,s)=>n+amount(s),0),got=eligible.filter(s=>!auto(s)).reduce((n,s)=>n+amount(s)-remaining(s),0),pending=eligible.reduce((n,s)=>n+remaining(s),0);if(!el('staffReceiptSummary'))return;el('staffReceiptSummary').textContent='Admin Self: '+money(self)+' • Staff Received: '+money(got)+' • Staff Pending: '+money(pending);Array.from(el('salesRows').rows).forEach((row,i)=>{const s=sales[i];if(!s)return;const cell=row.insertCell();if(s.billingOperatorVerified===true&&s.billingRole==='admin'&&Number(s.paidAmount??s.total)>0){cell.textContent='✓ Self (Admin) — Auto Received';cell.style.color='#078443';return;}if(!amount(s)){const paid=Number(s.paidAmount??(String(s.mode).toLowerCase()==='due'?0:s.total))||0;const role=s.billingOperatorVerified===true?(s.billingRole==='admin'?'Self (Admin)':'Kausar Ali'):'Operator not recorded';cell.textContent=role+' — '+(paid<=0?'Due / Unpaid':'Digital Payment');return}if(!valid(s)&&remaining(s)===0){cell.textContent='✓ Received via operator payment';cell.style.color='#078443';return;}const yes=valid(s);const btn=document.createElement('button');btn.type='button';btn.className='outline';btn.style.cssText='white-space:nowrap;color:'+(yes?'#078443':'#b45309');btn.textContent=yes?'✓ Received / Undo':'☐ Receive';btn.onclick=()=>receive(String(s.id));cell.append(btn);const info=document.createElement('small');info.style.display='block';info.textContent=yes?s.staffReceipt.staff+' • '+new Date(s.staffReceipt.at).toLocaleString('en-IN'):'Pending: '+money(remaining(s));cell.append(info)});bulkRender(sales)}catch(e){console.error('Staff receipt display:',e)}};
 const edit=editSale;editSale=function(id){const s=data.sales.find(x=>x.id===id);if(s&&(valid(s)||partial(s)>0))return alert('Undo Staff Received before modifying this invoice.');return edit(id)};
 const del=deleteSale;deleteSale=function(id){const s=data.sales.find(x=>x.id===id);if(s&&(valid(s)||partial(s)>0))return alert('Undo Staff Received before deleting this invoice.');return del(id)};
 let operator=null, choosing=false, selectedSecurity=null;
@@ -53,7 +120,7 @@ async function chooseOperator(){if(!logged()||choosing)return;choosing=true;try{
 switcher.onclick=chooseOperator;
 window.bikiChooseBillingOperator=chooseOperator;
 let wasLogged=false,wasSales=false;
-setInterval(()=>{const active=logged();if(!active){window.bikiClearBillingOperator();refreshOperator();}else if(el('sales')?.classList.contains('active')&&!window.bikiBillingOperator()&&!wasSales){chooseOperator();}wasLogged=active;wasSales=active&&!!el('sales')?.classList.contains('active');},700);
+setInterval(()=>{const active=logged();const activeAdmin=admin();if(activeAdmin!==bulkWasAdmin){bulkWasAdmin=activeAdmin;bulkSelected.clear();renderSalesHistory();}if(!active){window.bikiClearBillingOperator();refreshOperator();}else if(el('sales')?.classList.contains('active')&&!window.bikiBillingOperator()&&!wasSales){chooseOperator();}wasLogged=active;wasSales=active&&!!el('sales')?.classList.contains('active');},700);
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-page="sales"]')&&logged()&&!window.bikiBillingOperator())chooseOperator();});
 el('staffPaymentPasswordBtn').onclick=changePassword;renderSalesHistory();if(typeof bikiRenderV2==='function')bikiRenderV2(bikiLocalToday());
 })();
