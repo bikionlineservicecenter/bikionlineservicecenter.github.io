@@ -18,6 +18,7 @@ function idleValid(user,now=Date.now()){const r=idleRecord();return !!(user&&r&&
 function touchIdle(user,now=Date.now()){originalSet.call(localStorage,IDLE_KEY,JSON.stringify({uid:user.uid,at:now}))}
 function clearIdle(){originalRemove.call(localStorage,IDLE_KEY)}
 function clearAuthUi(message){
+ window.bikiClearBillingOperator?.();
  sessionStorage.removeItem('biki_logged_in');sessionStorage.removeItem('biki_active_role');sessionStorage.removeItem('biki_last_activity');sessionStorage.removeItem('biki_screen_locked_v1');
  const pin=document.getElementById('bikiPinOverlay');if(pin)pin.hidden=true;
  setRestoring(false);gate.style.display='grid';tools.style.display='none';msg(message||'');state('Login required');
